@@ -3587,6 +3587,13 @@
   // time so nobody ever sees a flash of the public landing page first.
   window.ATD_IS_PORTAL_ROUTE = /^\/portal\/?$/.test(location.pathname);
   window.ATD_IS_ADMIN_ROUTE = /^\/admin\/?$/.test(location.pathname);
+  // Live-site switch for the Jamaica Fire Brigade (JFB) Fire Safety
+  // Certificate. false = no JFB entry point is shown to applicants and a
+  // POA's "Fire Certification" requirement is always met by a normal document
+  // upload (never the online JFB form). Set to true to turn JFB back on; also
+  // remove the display:none on the two JFB cards on the landing/staff pages
+  // and on the "Fire Safety Certificate (JFB)" item in the Application Main Menu.
+  window.ATD_JFB_ENABLED = false;
 </script>
 <!--
   ---- Session-restore loading overlay ----
@@ -10038,7 +10045,7 @@
         <button class="mm-nav-item active" data-view="payment" onclick="mmGoView('payment')">Application Payment</button>
         <button class="mm-nav-item" data-view="summary" onclick="mmGoView('summary')">Places Of Amusement License</button>
         <button class="mm-nav-item" data-view="noise" onclick="mmGoView('noise')">Noise Abatement (JCF) Permit</button>
-        <button class="mm-nav-item" data-view="fire" onclick="mmGoView('fire')">Fire Safety Certificate (JFB)</button>
+        <button class="mm-nav-item" data-view="fire" style="display:none;" onclick="mmGoView('fire')">Fire Safety Certificate (JFB)</button>
         <button class="mm-nav-item" data-view="documents" onclick="mmGoView('documents')">Upload Documents<span class="mm-nav-dot hidden" id="mmDocsNavDot" title="A document was rejected — needs re-upload"></span></button>
         <button class="mm-nav-item" data-view="permit" id="mmPermitNav" onclick="mmGoView('permit')" disabled>Application Permit</button>
       </aside>
@@ -36523,6 +36530,7 @@ function poa_expectedPatronsForFireCert(r){
 // in-flight or completed manual review is never retroactively yanked into
 // the online tile just because, say, the patron count was edited afterward.
 function poa_fireCertUsesOnlineFlow(docName){
+  if(window.ATD_JFB_ENABLED === false) return false;
   const r = currentAppRecord;
   if(!poa_isFireCertDoc(docName) || !r) return false;
   const doc = (r.regulatoryDocuments && r.regulatoryDocuments[docName]) || null;
@@ -37733,6 +37741,7 @@ async function openJcfForm(){
 }
 
 async function openJfbForm(){
+  if(window.ATD_JFB_ENABLED === false) return;
   const r = currentAppRecord;
   // Photo ID / Event Flier / Proof of Ownership aren't embedded in
   // currentAppRecord -- see openJcfForm()'s own matching comment -- fetched
@@ -39895,6 +39904,7 @@ function muni_expectedPatronsForFireCert(r){
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 function muni_fireCertUsesOnlineFlow(a, name){
+  if(window.ATD_JFB_ENABLED === false) return false;
   const r = a && (a.raw || a);
   if(!muni_isFireCertDoc(name) || !r) return false;
   const regDocs = r.regulatoryDocuments || {};
@@ -47768,7 +47778,7 @@ async function updateDocStatus(newStatus, toastMessage){
   // which never renders a "View"/reject control once already online) — so
   // reaching here at all confirms this was a genuine below-threshold manual
   // certificate being rejected for the first time.
-  const fireCertNowForcedOnline = newStatus === 'Rejected' && muni_isFireCertDoc(docName);
+  const fireCertNowForcedOnline = window.ATD_JFB_ENABLED !== false && newStatus === 'Rejected' && muni_isFireCertDoc(docName);
   if(fireCertNowForcedOnline) d.forcedOnline = true;
 
   // Same live computation renderAppDetail()/setFinalStatus() use (see
