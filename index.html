@@ -52193,6 +52193,15 @@ function admin_guessMimeFromDataUrl(dataUrl){
   return match ? match[1] : '';
 }
 
+// The Admin portal is its own script closure, so the Municipal portal's
+// muniActiveDocDataUrl / downloadActiveDoc() are not visible here. This used
+// to assign muniActiveDocDataUrl anyway, which throws a ReferenceError in this
+// strict-mode closure the moment the file finished loading — so the modal sat
+// on "Loading preview…" forever. Admin keeps its own copy instead.
+let adminActiveDocDataUrl = '', adminActiveDocFileName = '';
+function admin_downloadActiveDoc(){ window.atdDownloadDataUrl(adminActiveDocDataUrl, adminActiveDocFileName); }
+window.admin_downloadActiveDoc = admin_downloadActiveDoc;
+
 async function admin_openApplicationFeeReceiptModal(){
   const a = applications.find(a => a.id === activeAppId);
   if(!a || !a.raw) return;
@@ -52248,8 +52257,8 @@ async function admin_openApplicationFeeReceiptModal(){
   if(document.getElementById('docModal').classList.contains('hidden')) return;
 
   const previewBox = document.getElementById('docPreviewBox');
-  muniActiveDocDataUrl = fileData || '';
-  muniActiveDocFileName = fileName || title;
+  adminActiveDocDataUrl = fileData || '';
+  adminActiveDocFileName = fileName || title;
   if(fileData){
     const mime = admin_guessMimeFromDataUrl(fileData);
     if(mime.startsWith('image/')){
@@ -52259,11 +52268,10 @@ async function admin_openApplicationFeeReceiptModal(){
     } else {
       previewBox.innerHTML = `<div class="doc-preview-placeholder">Preview not available for this file type. Filename: ${admin_escapeHtml(fileName)}</div>`;
     }
-    // Reuses the Municipal Officer portal's downloadActiveDoc()/
-    // muniActiveDocDataUrl — #docModal (and its #docModalActions) is the
-    // same shared DOM node re-parented to <body> above, not a separate
-    // Admin-only copy, so there's nothing Admin-specific to add here.
-    document.getElementById('docModalActions').innerHTML = `<button class="btn btn-sm" onclick="downloadActiveDoc()">⬇ Download</button>`;
+    // #docModal (and its #docModalActions) is the same shared DOM node
+    // re-parented to <body> above; the Download button calls Admin's own
+    // admin_downloadActiveDoc() since the Municipal one is out of scope here.
+    document.getElementById('docModalActions').innerHTML = `<button class="btn btn-sm" onclick="admin_downloadActiveDoc()">⬇ Download</button>`;
   } else {
     previewBox.innerHTML = `<div class="doc-preview-placeholder">No inline preview available for this file (demo data or file too large to preview). Filename: ${admin_escapeHtml(fileName || 'N/A')}</div>`;
   }
