@@ -32905,6 +32905,7 @@ function poa_resetWizard(){
   // 5. Re-apply the show/hide logic that hangs off the controls reset above
   toRefire.forEach(el => { try{ el.dispatchEvent(new Event('change', {bubbles:true})); }catch(e){} });
   try{ poa_applyLicenseTypeFields(poa_isAnnualSelected()); }catch(e){}
+  try{ poa_refreshApplicationDate(); }catch(e){}
   try{ renderDirectors(); }catch(e){}
   try{ renderSecurity(); }catch(e){}
   try{ renderAdditionalParking(); }catch(e){}
@@ -33600,7 +33601,7 @@ function attachEmailValidation(id){
 ['email'].forEach(attachEmailValidation);
 
 // --- Application date + minimum event date (10 clear working days) ---
-const applicationDateObj = new Date();
+let applicationDateObj = new Date();
 
 function formatDisplayDate(d){
   return d.toLocaleDateString('en-US', { year:'numeric', month:'long', day:'numeric' });
@@ -33622,14 +33623,27 @@ function addWorkingDays(startDate, workingDaysToAdd){
   return d;
 }
 
-const minEventDateObj = addWorkingDays(applicationDateObj, 10);
-
-document.getElementById('applicationDate').value = formatDisplayDate(applicationDateObj);
-
+let minEventDateObj = addWorkingDays(applicationDateObj, 10);
 const eventDateInput = document.getElementById('eventDate');
-eventDateInput.min = toInputDate(minEventDateObj);
-document.getElementById('eventDateHint').textContent =
-  `Must be at least 10 clear working days from the application date (earliest selectable: ${formatDisplayDate(minEventDateObj)}).`;
+
+// Fills in today's date as the (read-only) Application date and works out the
+// earliest selectable event date from it. Runs once when the page loads AND
+// again every time the wizard is reset (see poa_resetWizard): that reset puts
+// every control back to its shipped value, and since this field is filled in
+// by script rather than in the HTML its shipped value is blank — so, without
+// the second call, starting any application left Application date empty (and
+// saved blank on the record). Re-reading the date each time also keeps it
+// correct for a tab left open overnight.
+function poa_refreshApplicationDate(){
+  applicationDateObj = new Date();
+  minEventDateObj = addWorkingDays(applicationDateObj, 10);
+  document.getElementById('applicationDate').value = formatDisplayDate(applicationDateObj);
+  eventDateInput.min = toInputDate(minEventDateObj);
+  document.getElementById('eventDateHint').textContent =
+    `Must be at least 10 clear working days from the application date (earliest selectable: ${formatDisplayDate(minEventDateObj)}).`;
+}
+window.poa_refreshApplicationDate = poa_refreshApplicationDate;
+poa_refreshApplicationDate();
 
 eventDateInput.addEventListener('change', ()=>{
   const hint = document.getElementById('eventDateHint');
@@ -35822,7 +35836,7 @@ async function buildApplicationRecord(appNumber){
       eventType: licType === 'Special' ? (mdRec ? mdTypes.join(', ') : poa_val('eventType')) : '',
       eventTypes: licType === 'Special' ? (mdRec ? mdTypes : (poa_val('eventType') ? [poa_val('eventType')] : [])) : [],
       patrons: licType === 'Special' ? poa_val('patrons') : '',
-      applicationDate: document.getElementById('applicationDate').value,
+      applicationDate: document.getElementById('applicationDate').value || formatDisplayDate(new Date()),
       privateSecurity: privSec,
       securityRecords: privSec === 'Yes' ? securityRecords : [],
       flierFileName: licType === 'Special' ? flierFileName : '',
