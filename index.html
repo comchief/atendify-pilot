@@ -16809,7 +16809,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
           </div>
           <div style="overflow-x:auto;">
             <table>
-              <thead><tr><th>Name</th><th>Role</th><th>Email</th><th></th></tr></thead>
+              <thead><tr><th>Name</th><th>Role</th><th>Station</th><th>Email</th><th></th></tr></thead>
               <tbody id="jcfd_usersBody"></tbody>
             </table>
           </div>
@@ -17011,6 +17011,9 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         <div class="panel">
           <div class="panel-head"><h2>Police Stations</h2><span id="jcfd_stationCount" style="font-size:13px; color:var(--text-muted);"></span></div>
           <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 16px;">The stations listed here are what an applicant in your parish chooses from in the <strong>Local Police Station</strong> dropdown on the JCF application form. Only the Police Chief can change this list. A station set to Inactive stops appearing on new applications; applications already submitted keep the station their applicant chose.</p>
+          <div class="info-banner" style="margin:0 0 16px;">
+            <label class="checkbox-row" style="margin:0;"><input type="checkbox" id="jcfd_autoRoute" checked onchange="jcfd_setAutoRoute(this.checked)"> <span><strong>Route new applications to the applicant's chosen station.</strong> Each one is assigned to the least-busy active officer linked to that station. A Supervisor can still reassign it to anyone.</span></label>
+          </div>
           <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; margin-bottom:6px;">
             <div class="field-group" style="margin:0; flex:1 1 320px;"><label for="jcfd_stationName">Station name <span style="color:var(--red)">*</span></label><input type="text" id="jcfd_stationName" maxlength="120" placeholder="e.g. Half Way Tree Police Station" onkeydown="if(event.key==='Enter') jcfd_addStation()"></div>
             <button class="btn btn-primary" onclick="jcfd_addStation()">+ Add station</button>
@@ -17082,11 +17085,16 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     </div>
     <div class="field-group">
       <label for="jcfd_editUserRole">Role</label>
-      <select id="jcfd_editUserRole">
+      <select id="jcfd_editUserRole" onchange="jcfd_editUserRoleChanged()">
         <option>Police Supervisor</option>
         <option>Police Officer/Station</option>
       </select>
       <div id="jcfd_editUserChiefNote" class="field-hint hidden" style="font-size:12.5px; color:var(--text-muted); margin-top:4px;">The Police Chief's email and role can't be changed here, so the division always has a Chief.</div>
+    </div>
+    <div class="field-group hidden" id="jcfd_editUserStationGroup">
+      <label for="jcfd_editUserStation">Police station <span style="color:var(--red)">*</span></label>
+      <select id="jcfd_editUserStation"></select>
+      <div class="field-hint" style="font-size:12.5px; color:var(--text-muted); margin-top:4px;">Applications that applicants send to this station are routed to the officers linked to it.</div>
     </div>
     <div class="modal-actions">
       <button class="btn" onclick="jcfd_closeEditUserModal()">Cancel</button>
@@ -17113,10 +17121,15 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     </div>
     <div class="field-group">
       <label for="jcfd_userRole">Role</label>
-      <select id="jcfd_userRole">
+      <select id="jcfd_userRole" onchange="jcfd_userRoleChanged()">
         <option>Police Supervisor</option>
         <option>Police Officer/Station</option>
       </select>
+    </div>
+    <div class="field-group hidden" id="jcfd_userStationGroup">
+      <label for="jcfd_userStation">Police station <span style="color:var(--red)">*</span></label>
+      <select id="jcfd_userStation"></select>
+      <div class="field-hint" id="jcfd_userStationNote" style="font-size:12.5px; color:var(--text-muted); margin-top:4px;">Applications that applicants send to this station are routed to the officers linked to it.</div>
     </div>
     <div class="modal-actions">
       <button class="btn" onclick="jcfd_closeUserModal()">Cancel</button>
@@ -20501,7 +20514,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     if(page === 'watchlist') jcfd_renderWatchlist();
     if(page === 'permits') jcfd_renderPermitsList();
     if(page === 'signatures') jcfd_loadSignature();
-    if(page === 'users'){ jcfd_renderUsers(); jcfd_renderRolePermissions(); }
+    if(page === 'users'){ jcfd_renderUsers(); jcfd_loadStations().then(jcfd_renderUsers).catch(()=>{}); jcfd_renderRolePermissions(); }
     if(page === 'reports') jcfd_renderReports();
     if(page === 'eventsCalendar') jcfd_goEventsCalendarPage();
     if(page === 'profile') jcfd_renderProfile();
@@ -20538,14 +20551,63 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         } catch(e){}
       }
     } catch(e){}
+    await jcfd_autoRouteApplications(out);
     out.sort((a,b) => (b.rec.submittedDate || '').localeCompare(a.rec.submittedDate || ''));
     return out;
+  }
+
+  // Automatic routing: a new Special Event application whose applicant chose a
+  // police station is assigned to the least-busy ACTIVE officer linked to that
+  // station (their open, undecided applications are counted). It runs whenever
+  // a JCF staff member opens a screen that loads the applications, because an
+  // applicant's own submission cannot write the assignment. Each application is
+  // routed once (routedAt) — a Supervisor's reassignment or clearing is never
+  // undone. If the station has no active officer yet, it waits and is retried.
+  let jcfdRoutingRun = null;
+  async function jcfd_autoRouteApplications(all){
+    if(jcfdRoutingRun) return jcfdRoutingRun;
+    jcfdRoutingRun = (async () => {
+      try{
+        if(!jcfdCurrentBranch || !window.storage) return;
+        const pending = all.filter(a => !a.rec.assignedOfficerId && !a.rec.routedAt && a.rec.status === 'Submitted' &&
+          a.rec.formVariant !== 'Annual' && a.rec.eventOverview && a.rec.eventOverview.policeStationId);
+        if(!pending.length) return;
+        await jcfd_loadStations();
+        if(!jcfdAutoRoute) return;
+        const load = {};
+        all.forEach(a => { const id = a.rec.assignedOfficerId; if(id && a.rec.status !== 'Approved' && a.rec.status !== 'Rejected') load[id] = (load[id] || 0) + 1; });
+        for(const a of pending){
+          const st = jcfdStations.find(x => String(x.id) === String(a.rec.eventOverview.policeStationId));
+          if(!st) continue;
+          const officers = jcfd_officersOfStation(st.id).slice().sort((x, y) => (load[x.id] || 0) - (load[y.id] || 0) || x.id - y.id);
+          if(!officers.length) continue;
+          const officer = officers[0];
+          let fresh = null;
+          try{ const r = await window.storage.get(a.key, true); fresh = r && r.value ? JSON.parse(r.value) : null; }catch(e){ continue; }
+          if(!fresh || fresh.assignedOfficerId || fresh.routedAt || fresh.status !== 'Submitted') continue;
+          const nowIso = new Date().toISOString();
+          Object.assign(fresh, { assignedOfficerId: officer.id, assignedOfficerName: officer.name, assignedAt: nowIso,
+            assignedBy: `Auto-routed to ${st.name}`, assignedStationId: String(st.id), assignedStationName: st.name,
+            routedAt: nowIso, routedBy: 'auto', status: 'Assigned', stationRespondedAt: '' });
+          try{ await window.storage.set(a.key, JSON.stringify(fresh), true); }catch(e){ continue; }
+          Object.assign(a.rec, fresh);
+          load[officer.id] = (load[officer.id] || 0) + 1;
+          if(window.atdLogAudit){
+            try{ await window.atdLogAudit({ portal: 'jcf', actor: jcfdCurrentUser ? jcfdCurrentUser.email : 'system', actorRole: jcfdCurrentUser ? jcfdCurrentUser.role : 'system',
+              action: 'application.autoRouted', details: `Application ${fresh.jcfAppNumber || a.key} auto-routed to ${officer.name} at ${st.name} (the applicant's chosen station).`, muniId: jcfdCurrentBranch.id }); }catch(e){}
+          }
+        }
+      }catch(e){ console.warn('jcfd_autoRouteApplications failed:', e); }
+      finally{ jcfdRoutingRun = null; }
+    })();
+    return jcfdRoutingRun;
   }
 
   function jcfd_visibleApplications(all){
     if(!jcfdCurrentUser) return [];
     if(jcfdCurrentUser.role === JCFD_ROLE_OFFICER){
-      return all.filter(a => a.rec.assignedOfficerId === jcfdCurrentUser.id);
+      // their own, plus those assigned to a colleague at the same station
+      return all.filter(a => jcfd_isMine(a.rec));
     }
     return all;
   }
@@ -20824,7 +20886,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     let cards;
     if(jcfdCurrentUser.role === JCFD_ROLE_OFFICER){
       cards = [
-        ['Assigned to me', visible.length],
+        ['Assigned to me', visible.filter(a => a.rec.assignedOfficerId === jcfdCurrentUser.id).length],
+        ...(jcfd_myStationId() ? [['Rest of my station', visible.filter(a => a.rec.assignedOfficerId !== jcfdCurrentUser.id).length]] : []),
         ['Approved', visible.filter(a => a.rec.status === 'Approved').length],
         ['Rejected', visible.filter(a => a.rec.status === 'Rejected').length]
       ];
@@ -21159,7 +21222,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   // rec.assignedAt) surfaces as a "new assignment" notice; one that's gone
   // 12h+ without a comment surfaces as a warning (escalating to an overdue
   // "bad" banner past 24h) — mirrors the user's "12-24hrs" SLA language.
-  function jcfd_renderDashboardNotices(visible){
+  async function jcfd_renderDashboardNotices(visible){
     const container = document.getElementById('jcfd_dashboardNotices');
     if(!container) return;
     // Fix: this used to flag an application as "unactioned" purely on having
@@ -21169,7 +21232,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     // "not actioned"/"overdue" forever, even hours or days after the actual
     // decision. Approving/rejecting IS the action; a decided application is
     // never still "unactioned" regardless of its comment history.
-    const unactioned = visible.filter(a => a.rec.assignedOfficerId && (a.rec.comments || []).length === 0 && a.rec.status !== 'Approved' && a.rec.status !== 'Rejected');
+    const unactioned = visible.filter(a => a.rec.assignedOfficerId && (jcfdCurrentUser.role !== JCFD_ROLE_OFFICER || a.rec.assignedOfficerId === jcfdCurrentUser.id) && (a.rec.comments || []).length === 0 && a.rec.status !== 'Approved' && a.rec.status !== 'Rejected');
     const now = Date.now();
     const withAge = unactioned.map(a => {
       const assignedAt = a.rec.assignedAt ? Date.parse(a.rec.assignedAt) : NaN;
@@ -21182,6 +21245,10 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     const overdue = withAge.filter(x => x.hours !== null && x.hours >= 24);
 
     let html = '';
+    if(jcfdCurrentUser.role === JCFD_ROLE_OFFICER && !jcfd_myStationId()){ await jcfd_loadStations(); }
+    if(jcfdCurrentUser.role === JCFD_ROLE_OFFICER && !jcfd_myStationId() && jcfdStations.some(x => x.active !== false)){
+      html += `<div class="status-banner warn">Your account isn't linked to a police station yet, so applications aren't routed to you automatically. Ask your Police Chief to choose your station.</div>`;
+    }
     if(fresh.length){
       const names = fresh.map(x => acctEscapeHtml(jcfd_code(x.a.rec))).join(', ');
       html += `<div class="status-banner info">
@@ -21493,7 +21560,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       });
     }
     document.getElementById('jcfd_appsHeading').textContent =
-      jcfdCurrentUser.role === JCFD_ROLE_OFFICER ? 'Applications assigned to me' : 'Applications in jurisdiction';
+      jcfdCurrentUser.role === JCFD_ROLE_OFFICER ? (jcfd_myStationId() ? 'Applications for my station' : 'Applications assigned to me') : 'Applications in jurisdiction';
 
     // Refreshed here (not just on the Dashboard page) so the red dot below
     // reflects notifications that arrived since this user's last visit to
@@ -22068,6 +22135,9 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       const photoId = jcfdMFiles.photoId, flyer = jcfdMFiles.flyer, proof = jcfdMFiles.permissionLetter;
       const today = new Date().toISOString().slice(0, 10);
       const selfAssign = jcfdCurrentUser.role === JCFD_ROLE_OFFICER;
+      await jcfd_loadStations();
+      const walkinStationId = selfAssign ? jcfd_myStationId() : '';
+      const walkinStationName = walkinStationId ? jcfd_stationNameById(walkinStationId) : '';
       const record = {
         jcfAppNumber: number,
         manualCode: manualCode,
@@ -22089,6 +22159,10 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         assignedOfficerName: selfAssign ? jcfdCurrentUser.name : '',
         assignedAt: selfAssign ? new Date().toISOString() : '',
         assignedBy: selfAssign ? 'Self-assigned on creation' : '',
+        assignedStationId: walkinStationId,
+        assignedStationName: walkinStationName,
+        routedAt: selfAssign ? new Date().toISOString() : '',
+        routedBy: selfAssign ? 'self' : '',
         selfAssigned: selfAssign,
         stationRespondedAt: '',
         comments: [],
@@ -22106,6 +22180,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         enteredAt: new Date().toISOString(),
         manualNote: jmVal('note'),
         eventOverview: {
+          policeStation: walkinStationName, policeStationId: walkinStationId,
           eventType: jmRadio('eventType'),
           dateOfApplication: jmVal('dateOfApplication') || today,
           dateOfEvent: jmVal('dateOfEvent'),
@@ -23484,7 +23559,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
     // Defensive re-check: an Officer/Station may only view an application assigned to them
     const isOfficer = jcfdCurrentUser.role === JCFD_ROLE_OFFICER;
-    const isAssignedToMe = rec.assignedOfficerId === jcfdCurrentUser.id;
+    const isAssignedToMe = jcfd_isMine(rec);
     if(isOfficer && !isAssignedToMe){
       document.getElementById('jcfd_submissionColumn').innerHTML =
         '<div class="panel"><div class="info-banner warn">This application has not been assigned to you, so you don\'t have access to it.</div></div>';
@@ -23542,6 +23617,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       }
     } catch(crestErr){ /* ignore — permit will print with the generic crest icon */ }
 
+    await jcfd_loadStations();
     const branchOfficers = jcfdStaffUsers.filter(u => u.agencyId === jcfdCurrentBranch.id && u.role === JCFD_ROLE_OFFICER && u.status === 'Active');
     const canManage = jcfdCurrentUser.role === JCFD_ROLE_CHIEF || jcfdCurrentUser.role === JCFD_ROLE_SUPERVISOR;
     const canDecide = jcfd_canDecideApp(rec);
@@ -23570,15 +23646,25 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     // entirely for them.
     if(!isAnnualFiling){
       const stationSlaNote = await jcfd_stationSlaNote(rec);
+      const eoStation = (rec.eventOverview && rec.eventOverview.policeStation) || '';
+      const routeNote = rec.routedBy === 'auto'
+        ? `<p class="col-desc" style="margin-top:-4px;">Auto-routed to ${acctEscapeHtml(rec.assignedStationName || 'the station')}, the station the applicant chose. Reassign below if needed.</p>`
+        : (eoStation && !rec.assignedOfficerId ? `<p class="col-desc" style="margin-top:-4px;">Applicant's chosen station: <strong>${acctEscapeHtml(eoStation)}</strong>${jcfdAutoRoute ? ' — not routed yet (no active officer is linked to it).' : ' — automatic routing is off.'}</p>` : '');
       html += `<div class="official-card">
         <h4>Assignment</h4>
-        <p class="col-desc">Currently assigned to: <strong>${acctEscapeHtml(rec.assignedOfficerName || 'Unassigned')}</strong></p>${stationSlaNote}`;
+        <p class="col-desc">Currently assigned to: <strong>${acctEscapeHtml(rec.assignedOfficerName || 'Unassigned')}</strong>${rec.assignedStationName ? ' <span class="cell-sub">· ' + acctEscapeHtml(rec.assignedStationName) + '</span>' : ''}</p>${routeNote}${stationSlaNote}`;
       if(canManage){
         html += `<div class="field-row">
           <div class="field-group"><label for="jcfd_assignSelect">Assign to</label>
             <select id="jcfd_assignSelect">
               <option value="">Select an officer/station</option>
-              ${branchOfficers.map(o => `<option value="${atdH(o.id)}" ${rec.assignedOfficerId===o.id?'selected':''}>${acctEscapeHtml(o.name)}</option>`).join('')}
+              ${(() => {
+                const opt = o => `<option value="${atdH(o.id)}" ${rec.assignedOfficerId===o.id?'selected':''}>${acctEscapeHtml(o.name)}</option>`;
+                const groups = {}; const none = [];
+                branchOfficers.forEach(o => { const n = o.stationId ? jcfd_stationNameById(o.stationId) : ''; if(n){ (groups[n] = groups[n] || []).push(o); } else none.push(o); });
+                return Object.keys(groups).sort().map(n => `<optgroup label="${acctEscapeHtml(n)}">${groups[n].map(opt).join('')}</optgroup>`).join('') +
+                  (none.length ? `<optgroup label="No station linked">${none.map(opt).join('')}</optgroup>` : '');
+              })()}
             </select>
           </div>
         </div>
@@ -23975,9 +24061,17 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     const officerId = parseInt(document.getElementById('jcfd_assignSelect').value, 10);
     const officer = jcfdStaffUsers.find(u => u.id === officerId);
     const stationChanged = (officer ? officer.id : null) !== (rec.assignedOfficerId || null);
+    await jcfd_loadStations();
     rec.assignedOfficerId = officer ? officer.id : null;
     rec.assignedOfficerName = officer ? officer.name : '';
     rec.assignedAt = officer ? new Date().toISOString() : '';
+    // The officer's own station travels with the assignment, so their colleagues see the application too.
+    rec.assignedStationId = officer && officer.stationId ? String(officer.stationId) : '';
+    rec.assignedStationName = rec.assignedStationId ? jcfd_stationNameById(rec.assignedStationId) : '';
+    rec.assignedBy = officer ? `Assigned by ${jcfdCurrentUser.name}` : '';
+    rec.selfAssigned = false;
+    // A hand assignment (or clearing) means automatic routing has been dealt with for this application — never re-route it.
+    rec.routedAt = new Date().toISOString(); rec.routedBy = 'manual';
     // A different station gets a fresh Station SLA clock.
     if(stationChanged || !officer) rec.stationRespondedAt = '';
     // Fix: this used to never touch rec.status at all — the Dashboard's own
@@ -24012,7 +24106,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     const nowIso = new Date().toISOString();
     rec.comments.push({ by: jcfdCurrentUser.name, byId: jcfdCurrentUser.id, role: jcfdCurrentUser.role, text, date: nowIso.slice(0,10), at: nowIso });
     // The assigned station's first comment stops the Station SLA clock.
-    if(rec.assignedOfficerId && jcfdCurrentUser.id === rec.assignedOfficerId && !rec.stationRespondedAt){
+    if(rec.assignedOfficerId && jcfdCurrentUser.role === JCFD_ROLE_OFFICER && jcfd_isMine(rec) && !rec.stationRespondedAt){
       rec.stationRespondedAt = nowIso;
     }
     await jcfd_saveActiveApp(rec);
@@ -24050,7 +24144,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
     // ---- JCF Division side ----
     add(rec.submittedDate, 'Applicant', `JCF application ${acctEscapeHtml(jcfd_code(rec))} submitted.`);
-    add(rec.assignedAt, 'JCF Division', rec.selfAssigned ? `Walk-in filed by ${acctEscapeHtml(rec.assignedOfficerName || 'the station')} and auto-assigned to that station.` : `Assigned to ${acctEscapeHtml(rec.assignedOfficerName || 'an officer')}.`);
+    add(rec.assignedAt, 'JCF Division', rec.routedBy === 'auto' ? `Auto-routed to ${acctEscapeHtml(rec.assignedOfficerName || 'an officer')} at ${acctEscapeHtml(rec.assignedStationName || 'the applicant\'s chosen station')}.` : rec.selfAssigned ? `Walk-in filed by ${acctEscapeHtml(rec.assignedOfficerName || 'the station')} and auto-assigned to that station.` : `Assigned to ${acctEscapeHtml(rec.assignedOfficerName || 'an officer')}.`);
     add(rec.stationRespondedAt, 'JCF Division (Station)', `${acctEscapeHtml(rec.assignedOfficerName || 'The assigned station')} reported back (first comment).`);
     add(rec.recommendedAt, 'JCF Division', `Recommendation recorded: ${acctEscapeHtml(rec.recommendation || '—')}${rec.recommendedBy ? ' (by ' + acctEscapeHtml(rec.recommendedBy) + ')' : ''}.`);
     add(rec.recommendationWithdrawalRequestedDate, 'JCF Division', `Withdrawal of recommendation requested${rec.recommendationWithdrawalRequestedBy ? ' by ' + acctEscapeHtml(rec.recommendationWithdrawalRequestedBy) : ''}.`);
@@ -24472,6 +24566,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     body.innerHTML = list.map(u => `<tr>
       <td>${acctEscapeHtml(u.name)}${u.status!=='Active' ? ' <span class="badge badge-gray">Suspended</span>' : ''}</td>
       <td>${acctEscapeHtml(u.role)}</td>
+      <td>${u.role === JCFD_ROLE_OFFICER ? (u.stationId && jcfd_stationNameById(u.stationId) ? acctEscapeHtml(jcfd_stationNameById(u.stationId)) : '<span class="badge badge-amber" title="Applications are not routed to this account until a station is chosen (Edit)">Not linked</span>') : '—'}</td>
       <td>${acctEscapeHtml(u.email)}</td>
       <td class="row-actions">
         <button class="btn btn-sm" onclick="jcfd_openEditUserModal(${u.id})">Edit</button>
@@ -24529,9 +24624,20 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     roleSel.disabled = isChief;
     document.getElementById('jcfd_editUserChiefNote').classList.toggle('hidden', !isChief);
     document.getElementById('jcfd_editUserEmailNote').classList.toggle('hidden', isChief);
+    document.getElementById('jcfd_editUserStationGroup').classList.toggle('hidden', isChief || roleSel.value !== JCFD_ROLE_OFFICER);
     document.getElementById('jcfd_editUserModal').classList.remove('hidden');
+    jcfd_loadStations().then(() => {
+      if(jcfdEditingUserId !== id) return;
+      jcfd_fillStationSelect('jcfd_editUserStation', u.stationId || '');
+    });
   }
   window.jcfd_openEditUserModal = jcfd_openEditUserModal;
+  function jcfd_editUserRoleChanged(){
+    const isOfficer = document.getElementById('jcfd_editUserRole').value === JCFD_ROLE_OFFICER;
+    document.getElementById('jcfd_editUserStationGroup').classList.toggle('hidden', !isOfficer);
+    if(isOfficer && !document.getElementById('jcfd_editUserStation').options.length) jcfd_fillStationSelect('jcfd_editUserStation', '');
+  }
+  window.jcfd_editUserRoleChanged = jcfd_editUserRoleChanged;
   function jcfd_closeEditUserModal(){ document.getElementById('jcfd_editUserModal').classList.add('hidden'); jcfdEditingUserId = null; }
   window.jcfd_closeEditUserModal = jcfd_closeEditUserModal;
 
@@ -24550,9 +24656,12 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       jcfd_showToast('Another staff account already uses that email.');
       return;
     }
-    const before = { name: u.name, email: u.email, role: u.role };
-    if(before.name === name && before.email === email && before.role === role){ jcfd_closeEditUserModal(); jcfd_showToast('No changes to save.'); return; }
-    const updated = Object.assign({}, u, { name, email, role });
+    await jcfd_loadStations();
+    const stationId = (isChief || role !== JCFD_ROLE_OFFICER) ? '' : document.getElementById('jcfd_editUserStation').value;
+    if(!isChief && role === JCFD_ROLE_OFFICER && jcfdStations.some(x => x.active !== false) && !stationId){ jcfd_showToast('Choose the police station this officer works from.'); return; }
+    const before = { name: u.name, email: u.email, role: u.role, stationId: u.stationId || '' };
+    if(before.name === name && before.email === email && before.role === role && before.stationId === stationId){ jcfd_closeEditUserModal(); jcfd_showToast('No changes to save.'); return; }
+    const updated = Object.assign({}, u, { name, email, role, stationId });
     try{ await window.atdSaveJcfdUser(updated); }
     catch(e){ jcfd_showToast('Could not save the changes right now. Please try again.'); return; }
     Object.assign(u, updated);
@@ -24565,6 +24674,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     if(before.name !== name) changes.push(`name "${before.name}" -> "${name}"`);
     if(before.email !== email) changes.push(`email ${before.email} -> ${email}`);
     if(before.role !== role) changes.push(`role ${before.role} -> ${role}`);
+    if(before.stationId !== stationId) changes.push(`station "${jcfd_stationNameById(before.stationId) || 'none'}" -> "${jcfd_stationNameById(stationId) || 'none'}"`);
     if(window.atdLogAudit) await window.atdLogAudit({ portal: 'jcf', actor: jcfdCurrentUser.email, actorRole: jcfdCurrentUser.role, action: 'user.edit', details: `Edited staff account ${before.email}: ${changes.join('; ')}.`, muniId: jcfdCurrentBranch ? jcfdCurrentBranch.id : null });
     if(jcfdCurrentUser.id === u.id) jcfdCurrentUser.name = name;
     jcfd_closeEditUserModal();
@@ -24573,12 +24683,20 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   }
   window.jcfd_saveEditUser = jcfd_saveEditUser;
 
-  function jcfd_openUserModal(){
+  function jcfd_userRoleChanged(){
+    const isOfficer = document.getElementById('jcfd_userRole').value === JCFD_ROLE_OFFICER;
+    document.getElementById('jcfd_userStationGroup').classList.toggle('hidden', !isOfficer);
+  }
+  window.jcfd_userRoleChanged = jcfd_userRoleChanged;
+  async function jcfd_openUserModal(){
     document.getElementById('jcfd_userName').value = '';
     document.getElementById('jcfd_userEmail').value = '';
     document.getElementById('jcfd_userPassword').value = JCFD_DEMO_PASSWORD;
     document.getElementById('jcfd_userRole').value = JCFD_ROLE_SUPERVISOR;
+    jcfd_userRoleChanged();
     document.getElementById('jcfd_userModal').classList.remove('hidden');
+    await jcfd_loadStations();
+    jcfd_fillStationSelect('jcfd_userStation', '');
   }
   window.jcfd_openUserModal = jcfd_openUserModal;
   function jcfd_closeUserModal(){ document.getElementById('jcfd_userModal').classList.add('hidden'); }
@@ -24589,8 +24707,12 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     const email = document.getElementById('jcfd_userEmail').value.trim().toLowerCase();
     const role = document.getElementById('jcfd_userRole').value;
     if(!name || !email){ jcfd_showToast('Please enter a name and email.'); return; }
+    await jcfd_loadStations();
+    const stationId = role === JCFD_ROLE_OFFICER ? document.getElementById('jcfd_userStation').value : '';
+    // An officer must belong to a station (once the Chief has added any), so applications for that station reach them.
+    if(role === JCFD_ROLE_OFFICER && jcfdStations.some(x => x.active !== false) && !stationId){ jcfd_showToast('Choose the police station this officer works from.'); return; }
     const newId = jcfdStaffUsers.length ? Math.max(...jcfdStaffUsers.map(u=>u.id)) + 1 : 1;
-    const record = { id: newId, agencyId: jcfdCurrentBranch.id, name, email, role, status:'Active', created: new Date().toISOString().slice(0,10) };
+    const record = { id: newId, agencyId: jcfdCurrentBranch.id, name, email, role, status:'Active', stationId: stationId || '', created: new Date().toISOString().slice(0,10) };
     jcfdStaffUsers.push(record);
     await window.atdSaveJcfdUser(record);
     // Phase 1b: pre-authorize this email for the real backend so that when
@@ -24835,24 +24957,59 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   // Offered to applicants as the "Local Police Station" dropdown on the JCF
   // application form (see window.atdLoadJcfStations / backend/jcf_stations.sql).
   let jcfdStations = [];
+  let jcfdAutoRoute = true;
   let jcfdStationEditId = null;
+  // Which officer accounts belong to a station: jcfdUser.stationId = station id.
+  // Active accounts only unless opts.all.
+  function jcfd_officersOfStation(stationId, opts){
+    if(!jcfdCurrentBranch) return [];
+    return jcfdStaffUsers.filter(u => u.agencyId === jcfdCurrentBranch.id && u.role === JCFD_ROLE_OFFICER &&
+      u.stationId && String(u.stationId) === String(stationId) && ((opts && opts.all) || u.status === 'Active'));
+  }
+  function jcfd_stationNameById(id){ const st = jcfdStations.find(x => String(x.id) === String(id)); return st ? st.name : ''; }
+  function jcfd_myStationId(){
+    if(!jcfdCurrentUser) return '';
+    const u = jcfdStaffUsers.find(x => x.id === jcfdCurrentUser.id) || jcfdCurrentUser;
+    return u.stationId ? String(u.stationId) : '';
+  }
+  // An Officer/Station works the applications assigned to them AND those assigned
+  // to a colleague at the same station.
+  function jcfd_isMine(rec){
+    if(!jcfdCurrentUser || !rec) return false;
+    if(rec.assignedOfficerId === jcfdCurrentUser.id) return true;
+    const my = jcfd_myStationId();
+    return !!(my && rec.assignedStationId && String(rec.assignedStationId) === my);
+  }
+  function jcfd_fillStationSelect(selId, selectedId){
+    const sel = document.getElementById(selId); if(!sel) return;
+    const list = jcfdStations.filter(x => x.active !== false || String(x.id) === String(selectedId || ''))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    sel.innerHTML = '<option value="">Select a police station</option>' +
+      list.map(x => `<option value="${acctEscapeHtml(String(x.id))}">${acctEscapeHtml(x.name)}${x.active === false ? ' (inactive)' : ''}</option>`).join('');
+    sel.value = selectedId ? String(selectedId) : '';
+  }
   function jcfd_stationNorm(t){ return String(t == null ? '' : t).toLowerCase().replace(/[^a-z0-9]/g, ''); }
   async function jcfd_loadStations(){
     jcfdStations = [];
     if(!window.storage || !jcfdCurrentBranch) return;
     try{
       const r = await window.storage.get(`jcfBranch:${jcfdCurrentBranch.id}:stations`, true);
-      if(r && r.value) jcfdStations = (JSON.parse(r.value).stations || []).filter(x => x && x.name);
+      if(r && r.value){ const row = JSON.parse(r.value); jcfdStations = (row.stations || []).filter(x => x && x.name); jcfdAutoRoute = row.autoRoute !== false; }
     } catch(e){ /* empty list */ }
   }
   async function jcfd_saveStations(list){
-    await window.storage.set(`jcfBranch:${jcfdCurrentBranch.id}:stations`, JSON.stringify({ stations: list }), true);
+    await window.storage.set(`jcfBranch:${jcfdCurrentBranch.id}:stations`, JSON.stringify({ stations: list, autoRoute: jcfdAutoRoute }), true);
     jcfdStations = list;
   }
   function jcfd_isChiefUser(){ return !!jcfdCurrentUser && jcfdCurrentUser.role === JCFD_ROLE_CHIEF; }
   async function jcfd_stationAudit(action, details){
     if(!window.atdLogAudit) return;
     try{ await window.atdLogAudit({ portal: 'jcf', actor: jcfdCurrentUser.email, actorRole: jcfdCurrentUser.role, action, details, muniId: jcfdCurrentBranch ? jcfdCurrentBranch.id : null }); }catch(e){}
+  }
+  function jcfd_stationOfficersHtml(st){
+    const linked = jcfd_officersOfStation(st.id, { all: true });
+    if(!linked.length) return '<span class="badge badge-amber" title="Applications for this station wait for a Supervisor to assign them">None linked</span>';
+    return linked.map(u => `<div style="font-size:13px;${u.status !== 'Active' ? ' color:var(--text-muted);' : ''}">${acctEscapeHtml(u.name)}${u.status !== 'Active' ? ' (suspended)' : ''}</div>`).join('');
   }
   function jcfd_stationsHtml(){
     if(!jcfdStations.length){
@@ -24864,20 +25021,23 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       if(jcfdStationEditId === String(st.id)){
         return `<tr><td><input type="text" id="jcfd_stationEditName" maxlength="120" value="${acctEscapeHtml(st.name)}" style="width:100%;" onkeydown="if(event.key==='Enter') jcfd_saveStationEdit('${id}')"></td>
           <td><span class="badge ${active ? 'badge-green' : 'badge-gray'}">${active ? 'Active' : 'Inactive'}</span></td>
+          <td>${jcfd_stationOfficersHtml(st)}</td>
           <td style="white-space:nowrap;"><button class="btn btn-primary btn-sm" onclick="jcfd_saveStationEdit('${id}')">Save</button> <button class="btn btn-sm" onclick="jcfd_cancelStationEdit()">Cancel</button></td></tr>`;
       }
       return `<tr><td style="font-weight:700;">${acctEscapeHtml(st.name)}</td>
         <td><span class="badge ${active ? 'badge-green' : 'badge-gray'}">${active ? 'Active' : 'Inactive'}</span></td>
+        <td>${jcfd_stationOfficersHtml(st)}</td>
         <td style="white-space:nowrap;"><button class="btn btn-sm" onclick="jcfd_editStation('${id}')">Edit</button>
           <button class="btn btn-sm" onclick="jcfd_toggleStation('${id}')">${active ? 'Set inactive' : 'Set active'}</button>
           <button class="btn btn-sm" style="color:var(--red);" onclick="jcfd_removeStation('${id}')">Remove</button></td></tr>`;
     }).join('');
-    return `<div style="overflow-x:auto; margin-top:10px;"><table><thead><tr><th>Station</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    return `<div style="overflow-x:auto; margin-top:10px;"><table><thead><tr><th>Station</th><th>Status</th><th>Officers</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
   async function jcfd_renderStations(){
     await jcfd_loadStations();
     const host = document.getElementById('jcfd_stationsHost');
     if(host) host.innerHTML = jcfd_stationsHtml();
+    const arEl = document.getElementById('jcfd_autoRoute'); if(arEl) arEl.checked = jcfdAutoRoute;
     const active = jcfdStations.filter(x => x.active !== false).length;
     const c = document.getElementById('jcfd_stationCount');
     if(c) c.textContent = jcfdStations.length + (jcfdStations.length === 1 ? ' station' : ' stations') + (jcfdStations.length ? ' · ' + active + ' active' : '');
@@ -24925,6 +25085,10 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     const st = jcfdStations.find(x => String(x.id) === String(id));
     if(!st) return jcfd_renderStations();
     const nowActive = st.active === false;
+    if(!nowActive){
+      const linked = jcfd_officersOfStation(st.id, { all: true });
+      if(linked.length){ jcfd_showToast(`${linked.length === 1 ? 'An officer is' : linked.length + ' officers are'} still linked to "${st.name}". Move ${linked.length === 1 ? 'them' : 'them'} to another station first (Users & Roles → Edit).`); return; }
+    }
     try{ await jcfd_saveStations(jcfdStations.map(x => x === st ? Object.assign({}, x, { active: nowActive }) : x)); }
     catch(e){ jcfd_showToast('Could not save the station list right now.'); return; }
     await jcfd_stationAudit(nowActive ? 'stations.activated' : 'stations.deactivated', `${nowActive ? 'Set active' : 'Set inactive'}: police station "${st.name}".`);
@@ -24935,6 +25099,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     await jcfd_loadStations();
     const st = jcfdStations.find(x => String(x.id) === String(id));
     if(!st) return jcfd_renderStations();
+    const linkedNow = jcfd_officersOfStation(st.id, { all: true });
+    if(linkedNow.length){ jcfd_showToast(`${linkedNow.length === 1 ? 'An officer is' : linkedNow.length + ' officers are'} still linked to "${st.name}". Move them to another station first (Users & Roles → Edit).`); return; }
     const go = window.atdConfirm ? await window.atdConfirm(`Remove "${st.name}" from the station list? Applications that already chose it keep it. To just hide it from new applications, set it to Inactive instead.`) : true;
     if(!go) return;
     try{ await jcfd_saveStations(jcfdStations.filter(x => x !== st)); }
@@ -24943,6 +25109,16 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     await jcfd_renderStations();
     jcfd_showToast('Station removed.');
   }
+  async function jcfd_setAutoRoute(on){
+    if(!jcfd_isChiefUser()){ jcfd_showToast('Only the Police Chief can change routing.'); await jcfd_renderStations(); return; }
+    await jcfd_loadStations();
+    jcfdAutoRoute = !!on;
+    try{ await jcfd_saveStations(jcfdStations); }
+    catch(e){ jcfd_showToast('Could not save that setting right now.'); await jcfd_renderStations(); return; }
+    await jcfd_stationAudit('stations.autoRoute', `Turned ${on ? 'on' : 'off'} automatic routing of applications to the applicant's chosen station.`);
+    jcfd_showToast(on ? 'New applications will be routed to the applicant\'s station.' : 'Automatic routing is off. A Supervisor assigns each application.');
+  }
+  window.jcfd_setAutoRoute = jcfd_setAutoRoute;
   window.jcfd_renderStations = jcfd_renderStations;
   window.jcfd_addStation = jcfd_addStation;
   window.jcfd_editStation = jcfd_editStation;
