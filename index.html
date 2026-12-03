@@ -5869,6 +5869,19 @@
       return res.data || [];
     },
 
+    // Which pricing source each registered venue uses ('flat' | 'tiers' |
+    // 'card'), as [{id, pricingSource}] — atd_public_venues' fixed field list
+    // predates it (backend/fix61_venue_public_pricing_source.sql). Returns []
+    // when that function isn't installed yet.
+    publicVenuePricing: async function (muniNumber) {
+      if (!client) return [];
+      var res = await atdWithClockSkewRetry(function () {
+        return client.rpc('atd_public_venue_pricing', { p_muni_number: String(muniNumber == null ? '' : muniNumber) });
+      });
+      if (res.error) { return []; }
+      return Array.isArray(res.data) ? res.data : [];
+    },
+
     // Public read of the one municipality-settings field an applicant's Main
     // Menu actually needs before the License Fee is paid — whether this
     // municipality allows deferring it until after JCF approval (the CEO's
@@ -6886,7 +6899,7 @@
           return out;
         });
       };
-      ['trackApplication', 'trackLinkedJcfApplication', 'getTrackedApplicationFiles', 'walletTransactions', 'listSessions', 'publicVenues', 'publicMuniPaymentTiming'].forEach(function(n){
+      ['trackApplication', 'trackLinkedJcfApplication', 'getTrackedApplicationFiles', 'walletTransactions', 'listSessions', 'publicVenues', 'publicVenuePricing', 'publicMuniPaymentTiming'].forEach(function(n){
         var f = be[n];
         if(typeof f === 'function') be[n] = function(){ return Promise.resolve(f.apply(be, arguments)).then(cleanObj); };
       });
@@ -8424,9 +8437,20 @@
       (d.patrons !== '' && d.patrons != null) ? (d.patrons + ' patrons') : ''].filter(Boolean).join(' · ');
   };
   // Label for one row of costs.dayBreakdown (callers HTML-escape it).
-  window.atdCostDayLabel = function(row, i){
-    const what = row.kind === 'registered' ? ('Permit Fee (Venue)' + (row.tierLabel ? ' — ' + row.tierLabel : ''))
-      : row.kind === 'new' ? (row.inspectionOnce ? 'Venue Inspection Fee — already charged for this location' : 'Venue Inspection Fee')
+  // Applicants see only "Tier 2" / "Band 4", never the patron range in brackets;
+  // staff views keep the full label.
+  window.atdTierShort = function(label){ return String(label || '').replace(/\s*\([^)]*\)\s*$/, ''); };
+  // Row name for the single (non multi-day) venue line of a saved costs object.
+  window.atdVenueLabel = function(costs){
+    if(costs && costs.venueBand) return costs.venueIsNew ? 'Venue Fee' : 'Venue Cost';
+    return (costs && costs.venueIsNew) ? 'Venue Inspection Fee' : 'Venue Cost';
+  };
+  window.atdCostDayLabel = function(row, i, short){
+    const tl = short ? window.atdTierShort(row.tierLabel) : row.tierLabel;
+    const what = row.kind === 'registered' ? ('Permit Fee (Venue)' + (tl ? ' — ' + tl : ''))
+      : row.kind === 'new' ? (row.inspectionOnce && !row.tierLabel ? 'Venue Inspection Fee — already charged for this location'
+          : row.tierLabel ? ('Venue Fee — ' + tl + (row.inspection ? ' + inspection fee' : ''))
+          : 'Venue Inspection Fee')
       : 'Venue fee';
     return 'Day ' + (i + 1) + ' · ' + row.date + ' · ' + row.venueName + ' — ' + what;
   };
@@ -10497,6 +10521,10 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg>
       Form Elements
     </div>
+    <div class="nav-item hidden" data-page="pricing" id="navPricing" onclick="muni_goPage('pricing')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.4 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2c-1 0-2-.5-2.5-1.5"/><path d="M12 6v2M12 16v2"/></svg>
+      Pricing
+    </div>
     <div class="nav-item hidden" data-page="signatures" id="navSignatures" onclick="muni_goPage('signatures')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M3 21h18"/></svg>
       Permits &amp; Signatures
@@ -11564,83 +11592,132 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       </div>
     </div>
 
-    <!-- ===== FORM ELEMENTS PAGE ===== -->
-    <div class="page hidden" id="muni_page-formElements">
+    <!-- ===== PRICING PAGE (patron-range rate card) ===== -->
+    <div class="page hidden" id="muni_page-pricing">
       <div style="margin-bottom:20px;">
-        <p style="font-size:13.5px; color:var(--text-muted); margin:0;">Customize the business types and event types shown on your municipality's application form, and which documents are required for each. Only the CEO can change these.</p>
+        <p style="font-size:13.5px; color:var(--text-muted); margin:0;">Set the venue-related fees applicants pay: the patron-range rate card, the venue inspection fee and the Annual License capacity band fees. Only the CEO can change these.</p>
       </div>
 
       <div class="panel">
-        <div class="panel-head"><h2 style="font-size:18px;">Venue Inspection Fee</h2></div>
-        <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 18px;">Charged to an applicant who manually types in a venue not yet in your registered venues database — covers the initial inspection visit. This is a separate charge from any Venue Cost assessed later if the venue is accepted into your database (see Venues > Venues Pending Review) — both are billed in full. Only the CEO can change this.</p>
-        <div class="field-group" style="max-width:220px;">
-          <label for="venueInspectionFeeInput">Fee (JMD)</label>
-          <input type="number" id="venueInspectionFeeInput" min="0" step="0.01" placeholder="e.g. 5000">
+        <div class="panel-head"><h2 style="font-size:18px;">Patron-range pricing</h2></div>
+        <div class="toggle-row" style="margin-bottom:8px;">
+          <label class="toggle-switch"><input type="checkbox" id="pricing_enabled" onchange="pricing_input()"><span class="toggle-slider"></span></label>
+          <span style="font-size:14px; font-weight:600;">Use patron-range pricing for manually typed venues</span>
         </div>
-        <button class="btn btn-primary btn-sm" onclick="saveVenueInspectionFee()">Save fee</button>
+        <p style="font-size:13px; color:var(--text-muted); margin:0 0 4px;">Applies to venues an applicant types in, and to walk-in applications entered by staff. Registered venues use the pricing source set on each venue (Venues &rarr; Edit).</p>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2 style="font-size:18px;">Rate card</h2><button class="btn btn-primary btn-sm" onclick="pricing_addBand()">+ Add band</button></div>
+        <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 14px;">One flat price per event, set by expected patrons. Each band starts where the one above ends.</p>
+        <table>
+          <thead><tr><th style="width:90px">Band</th><th>From (patrons)</th><th>To (patrons)</th><th>Price (JMD)</th><th style="width:90px"></th></tr></thead>
+          <tbody id="pricing_rows"></tbody>
+        </table>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2 style="font-size:18px;">Venue inspection fee</h2></div>
+        <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 14px;">Charged to an applicant who manually types in a venue not yet in your registered venues database &mdash; covers the initial inspection visit. Also used on walk-in applications entered by staff for a venue that isn't registered.</p>
+        <div class="field-group" style="max-width:220px; margin-bottom:14px;">
+          <label for="pricing_inspectionFee">Inspection fee (JMD)</label>
+          <input type="number" id="pricing_inspectionFee" min="0" step="0.01" placeholder="e.g. 5000" oninput="pricing_input()">
+        </div>
+        <div class="toggle-row" style="margin-bottom:8px;">
+          <label class="toggle-switch"><input type="checkbox" id="pricing_includeInspection" onchange="pricing_input()"><span class="toggle-slider"></span></label>
+          <span style="font-size:14px; font-weight:600;">When patron-range pricing is on, also charge the inspection fee on top of the band price</span>
+        </div>
+        <p style="font-size:13px; color:var(--text-muted); margin:0;">Shown to the applicant as part of the venue fee. With patron-range pricing off, the inspection fee is always the whole venue fee for a typed-in venue.</p>
       </div>
 
       <div class="panel">
         <div class="panel-head"><h2 style="font-size:18px;">Annual License &mdash; Capacity Band Fees</h2></div>
-        <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 18px;">The License Fee charged on an Annual application depends on the applicant's Registration of Use (Grounds Only / Building Only / Grounds and Building) and which capacity band their entered capacity falls into. Set the fee for each of the 9 combinations below. Only the CEO can change these.</p>
+        <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 18px;">The License Fee charged on an Annual application depends on the applicant's Registration of Use (Grounds Only / Building Only / Grounds and Building) and which capacity band their entered capacity falls into. Set the fee for each of the 9 combinations below. Saved together with the rest of this page.</p>
 
         <div style="display:flex; flex-direction:column; gap:18px;">
           <div>
             <h3 style="font-size:14px; margin:0 0 8px;">Grounds Only</h3>
-            <div class="field-row">
+            <div class="field-row" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px;">
               <div class="field-group">
                 <label for="capFee_GroundsOnly_band1">Up to 300 persons (JMD)</label>
-                <input type="number" id="capFee_GroundsOnly_band1" min="0" step="0.01" placeholder="e.g. 5000">
+                <input type="number" id="capFee_GroundsOnly_band1" min="0" step="0.01" placeholder="e.g. 5000" oninput="pricing_hideError()">
               </div>
               <div class="field-group">
                 <label for="capFee_GroundsOnly_band2">301&ndash;1,000 persons (JMD)</label>
-                <input type="number" id="capFee_GroundsOnly_band2" min="0" step="0.01" placeholder="e.g. 10000">
+                <input type="number" id="capFee_GroundsOnly_band2" min="0" step="0.01" placeholder="e.g. 10000" oninput="pricing_hideError()">
               </div>
               <div class="field-group">
                 <label for="capFee_GroundsOnly_band3">Over 1,000 persons (JMD)</label>
-                <input type="number" id="capFee_GroundsOnly_band3" min="0" step="0.01" placeholder="e.g. 20000">
+                <input type="number" id="capFee_GroundsOnly_band3" min="0" step="0.01" placeholder="e.g. 20000" oninput="pricing_hideError()">
               </div>
             </div>
           </div>
 
           <div>
             <h3 style="font-size:14px; margin:0 0 8px;">Building Only</h3>
-            <div class="field-row">
+            <div class="field-row" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px;">
               <div class="field-group">
                 <label for="capFee_BuildingOnly_band1">Up to 300 persons (JMD)</label>
-                <input type="number" id="capFee_BuildingOnly_band1" min="0" step="0.01" placeholder="e.g. 5000">
+                <input type="number" id="capFee_BuildingOnly_band1" min="0" step="0.01" placeholder="e.g. 5000" oninput="pricing_hideError()">
               </div>
               <div class="field-group">
                 <label for="capFee_BuildingOnly_band2">301&ndash;1,000 persons (JMD)</label>
-                <input type="number" id="capFee_BuildingOnly_band2" min="0" step="0.01" placeholder="e.g. 10000">
+                <input type="number" id="capFee_BuildingOnly_band2" min="0" step="0.01" placeholder="e.g. 10000" oninput="pricing_hideError()">
               </div>
               <div class="field-group">
                 <label for="capFee_BuildingOnly_band3">Over 1,000 persons (JMD)</label>
-                <input type="number" id="capFee_BuildingOnly_band3" min="0" step="0.01" placeholder="e.g. 20000">
+                <input type="number" id="capFee_BuildingOnly_band3" min="0" step="0.01" placeholder="e.g. 20000" oninput="pricing_hideError()">
               </div>
             </div>
           </div>
 
           <div>
             <h3 style="font-size:14px; margin:0 0 8px;">Grounds and Building</h3>
-            <div class="field-row">
+            <div class="field-row" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px;">
               <div class="field-group">
                 <label for="capFee_GroundsandBuilding_band1">Up to 300 persons (JMD)</label>
-                <input type="number" id="capFee_GroundsandBuilding_band1" min="0" step="0.01" placeholder="e.g. 5000">
+                <input type="number" id="capFee_GroundsandBuilding_band1" min="0" step="0.01" placeholder="e.g. 5000" oninput="pricing_hideError()">
               </div>
               <div class="field-group">
                 <label for="capFee_GroundsandBuilding_band2">301&ndash;1,000 persons (JMD)</label>
-                <input type="number" id="capFee_GroundsandBuilding_band2" min="0" step="0.01" placeholder="e.g. 10000">
+                <input type="number" id="capFee_GroundsandBuilding_band2" min="0" step="0.01" placeholder="e.g. 10000" oninput="pricing_hideError()">
               </div>
               <div class="field-group">
                 <label for="capFee_GroundsandBuilding_band3">Over 1,000 persons (JMD)</label>
-                <input type="number" id="capFee_GroundsandBuilding_band3" min="0" step="0.01" placeholder="e.g. 20000">
+                <input type="number" id="capFee_GroundsandBuilding_band3" min="0" step="0.01" placeholder="e.g. 20000" oninput="pricing_hideError()">
               </div>
             </div>
           </div>
         </div>
 
-        <button class="btn btn-primary btn-sm" style="margin-top:14px;" onclick="saveAnnualCapacityFees()">Save capacity band fees</button>
+      </div>
+
+
+      <div class="panel">
+        <div class="panel-head"><h2 style="font-size:18px;">Check a price</h2></div>
+        <div class="field-row" style="align-items:flex-end;">
+          <div class="field-group" style="max-width:200px;">
+            <label for="pricing_checkPatrons">Expected patrons</label>
+            <input type="number" id="pricing_checkPatrons" min="1" step="1" oninput="pricing_input()" placeholder="e.g. 450">
+          </div>
+          <div class="field-group">
+            <label>Result</label>
+            <div id="pricing_checkResult" style="padding:10px 12px; border:1px solid var(--border,#d8dde6); border-radius:8px; font-size:14px;">&mdash;</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="pricing_error" class="login-error hidden" style="margin-bottom:12px;"></div>
+      <div style="display:flex; gap:10px;">
+        <button class="btn btn-primary" id="pricing_saveBtn" onclick="pricing_save()">Save pricing</button>
+        <button class="btn" onclick="renderPricingPage()">Discard changes</button>
+      </div>
+    </div>
+
+    <!-- ===== FORM ELEMENTS PAGE ===== -->
+    <div class="page hidden" id="muni_page-formElements">
+      <div style="margin-bottom:20px;">
+        <p style="font-size:13.5px; color:var(--text-muted); margin:0;">Customize the business types and event types shown on your municipality's application form, and which documents are required for each. Only the CEO can change these.</p>
       </div>
 
       <div class="panel">
@@ -12074,13 +12151,15 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
          online wizard (computeCosts()) and manual (walk-in) entry
          (muni_createManualApplication()) whenever this venue is picked from
          the database. -->
-    <div class="toggle-row" style="margin-bottom:16px;">
-      <label class="toggle-switch">
-        <input type="checkbox" id="venueTieredToggle" onchange="venueTieredToggleChanged()">
-        <span class="toggle-slider"></span>
-      </label>
-      <span style="font-size:14px; font-weight:600;">Tiered pricing (based on expected patrons)</span>
+    <div class="field-group" style="margin-bottom:12px;">
+      <label style="font-weight:800;">Pricing source</label>
+      <div style="display:flex; flex-direction:column; gap:8px; margin-top:6px;">
+        <label class="checkbox-row"><input type="radio" name="venuePricingSource" id="venuePS_flat" value="flat" checked onchange="venuePricingSourceChanged()"> <span><strong>Own flat fee</strong> &mdash; one price for any event at this venue</span></label>
+        <label class="checkbox-row"><input type="radio" name="venuePricingSource" id="venuePS_tiers" value="tiers" onchange="venuePricingSourceChanged()"> <span><strong>Own 3 tiers</strong> &mdash; set a price for 1&ndash;300, 301&ndash;999 and 1,000+ patrons</span></label>
+        <label class="checkbox-row"><input type="radio" name="venuePricingSource" id="venuePS_card" value="card" onchange="venuePricingSourceChanged()"> <span><strong>Municipal rate card</strong> &mdash; use the patron ranges set on the Pricing page</span></label>
+      </div>
     </div>
+    <div class="info-banner hidden" id="venueCardNote" style="margin-bottom:20px;"><span id="venueCardNoteText"></span></div>
     <div class="hidden" id="venueTierPricesSection" style="margin-bottom:20px;">
       <div class="field-hint" style="margin-bottom:10px;">The cost charged is whichever tier below matches the number of patrons expected for the event.</div>
       <div class="field-row">
@@ -12484,7 +12563,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       </div>
       <div class="field-group">
         <label for="manualAppPatrons">Expected patrons</label>
-        <input type="number" id="manualAppPatrons" min="1" placeholder="e.g. 150">
+        <input type="number" id="manualAppPatrons" min="1" placeholder="e.g. 150" oninput="muni_updateManualFeePreview()">
       </div>
     </div>
 
@@ -12551,6 +12630,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       <label for="manualAppNote">Internal note (optional)</label>
       <textarea id="manualAppNote" rows="2" placeholder="Anything useful for your records — not shown to the applicant."></textarea>
     </div>
+
+    <div class="panel" id="manualAppFeePreview" style="margin:16px 0; padding:16px 18px;"></div>
 
     <div id="manualAppError" class="info-banner warn hidden"></div>
 
@@ -32220,7 +32301,7 @@ document.querySelectorAll('.app-logo-img').forEach(img => { img.src = ATENDIFY_L
 // appFeeSpecial, chosen by license type in computeCosts() below.
 const APPLICATION_FEE = 2500;
 // Fallback only, same as APPLICATION_FEE above — used when a municipality
-// hasn't set its own Venue Inspection Fee yet (Manage > Form Elements, see
+// hasn't set its own Venue Inspection Fee yet (Manage > Pricing, see
 // muniFormElements/loadMunicipalityFormElements() below) or when nothing's
 // selected yet. The CEO of each municipality can now set their own real
 // fee there instead of this being one fixed platform-wide amount.
@@ -32236,19 +32317,87 @@ const VENUE_INSPECTION_FEE = 5000;
 // can't reach into another one's lexical scope (this file's established
 // per-scope-duplication convention — see DEFAULT_VENUE_INSPECTION_FEE/
 // muni_calcAgeFromDob for prior examples of the same pattern).
+// A venue's pricing source: 'flat', 'tiers' (its own three prices for the
+// fixed ranges above) or 'card' (the municipality's patron-range rate card).
+// Venues saved before the choice existed carry only tieredPricing.
+function poa_venueSource(v){
+  if(!v) return 'flat';
+  if(v.pricingSource === 'card' || v.pricingSource === 'tiers' || v.pricingSource === 'flat') return v.pricingSource;
+  return v.tieredPricing ? 'tiers' : 'flat';
+}
+// Patron-range rate card (CEO, Pricing page) — mirrors muni_normalizePatronPricing()/
+// muni_patronBand() in the Municipal portal's own script scope.
+function poa_normalizePatronPricing(raw){
+  const off = { enabled: false, includeInspection: true, bands: [] };
+  if(!raw || typeof raw !== 'object') return off;
+  const src = Array.isArray(raw.bands) ? raw.bands : [];
+  const bands = [];
+  let from = 1;
+  for(let i = 0; i < src.length; i++){
+    const b = src[i] || {};
+    const last = i === src.length - 1;
+    const price = Number(b.price);
+    if(b.price === '' || b.price == null || !isFinite(price) || price < 0) return off;
+    let to = null;
+    if(!last){
+      to = Math.floor(Number(b.to));
+      if(!isFinite(to) || to < from) return off;
+    }
+    bands.push({ from, to, price: Math.round(price * 100) / 100 });
+    if(!last) from = to + 1;
+  }
+  return { enabled: raw.enabled === true && bands.length > 0, includeInspection: raw.includeInspection !== false, bands };
+}
+function poa_patronRangeText(band){
+  return band.to == null ? `${band.from.toLocaleString('en-US')}+ patrons` : `${band.from.toLocaleString('en-US')}\u2013${band.to.toLocaleString('en-US')} patrons`;
+}
+function poa_patronBand(card, patrons){
+  const p = parseInt(patrons, 10);
+  if(!card || !Array.isArray(card.bands) || !card.bands.length || !(p >= 1)) return null;
+  for(let i = 0; i < card.bands.length; i++){
+    const b = card.bands[i];
+    if(b.to == null || p <= b.to) return { index: i + 1, price: b.price, label: `Band ${i + 1} (${poa_patronRangeText(b)})` };
+  }
+  return null;
+}
+function poa_card(){ return (muniFormElements && muniFormElements.patronPricing) || null; }
+function poa_cardOn(){ const c = poa_card(); return !!(c && c.enabled && c.bands && c.bands.length); }
+// Fee for a venue the applicant TYPED IN: rate-card band (+ inspection fee
+// when the CEO keeps it) when the card is on, otherwise the flat inspection
+// fee as before.
+function poa_manualVenueFee(patrons){
+  const insp = (muniFormElements && typeof muniFormElements.venueInspectionFee === 'number') ? muniFormElements.venueInspectionFee : VENUE_INSPECTION_FEE;
+  if(poa_cardOn()){
+    const card = poa_card();
+    const b = poa_patronBand(card, patrons);
+    if(!b) return { usesCard: true, band: null, bandFee: 0, inspection: 0, total: 0, needsPatrons: true };
+    const inspection = card.includeInspection ? insp : 0;
+    return { usesCard: true, band: b, bandFee: b.price, inspection, total: b.price + inspection };
+  }
+  return { usesCard: false, band: null, bandFee: 0, inspection: insp, total: insp };
+}
 function poa_resolveVenueCost(venue, patronCount){
   if(!venue) return 0;
-  if(!venue.tieredPricing || !venue.tierPrices) return venue.cost || 0;
+  if(poa_venueSource(venue) === 'card'){
+    const b = poa_patronBand(poa_card(), patronCount);
+    return b ? b.price : 0;
+  }
+  if(poa_venueSource(venue) !== 'tiers' || !venue.tierPrices) return venue.cost || 0;
   const p = parseInt(patronCount, 10) || 0;
   if(p <= 300) return venue.tierPrices.tier1 || 0;
   if(p <= 999) return venue.tierPrices.tier2 || 0;
   return venue.tierPrices.tier3 || 0;
 }
 function poa_venueTierLabel(venue, patronCount){
-  if(!venue || !venue.tieredPricing) return '';
+  if(!venue) return '';
+  if(poa_venueSource(venue) === 'card'){
+    const b = poa_patronBand(poa_card(), patronCount);
+    return b ? b.label : '';
+  }
+  if(poa_venueSource(venue) !== 'tiers') return '';
   const p = parseInt(patronCount, 10) || 0;
-  if(p <= 300) return 'Tier 1 (1–300 patrons)';
-  if(p <= 999) return 'Tier 2 (301–999 patrons)';
+  if(p <= 300) return 'Tier 1 (1\u2013300 patrons)';
+  if(p <= 999) return 'Tier 2 (301\u2013999 patrons)';
   return 'Tier 3 (1000+ patrons)';
 }
 
@@ -33490,6 +33639,16 @@ async function poa_goStepSaving(n){
       return;
     }
   }
+  // With the municipality's patron-range rate card in play, the venue fee
+  // can't be worked out until expected patrons are entered, so don't let the
+  // application move on to payment without them.
+  if(currentStep === 4 && poa_card() && poa_card().bands.length){
+    let cc = null; try{ cc = computeCosts(); }catch(e){}
+    if(cc && cc.venueNeedsPatrons){
+      poa_showToast('Please enter your expected number of patrons (Amusement step) so the venue fee can be calculated.');
+      return;
+    }
+  }
   if(currentStep === 3){
     const req = poa_adLocationRequirement();
     if(req.totalAssigned < req.totalRequired){
@@ -34378,7 +34537,8 @@ function defaultFormElements(){
     businessTypes: DEFAULT_ANNUAL_BUSINESS_TYPES.map(name => ({ name, requiredDocuments: ANNUAL_REQUIREMENTS.slice() })),
     eventTypes: Object.keys(EVENT_REQUIREMENTS).map(name => ({ name, requiredDocuments: EVENT_REQUIREMENTS[name].slice() })),
     venueInspectionFee: VENUE_INSPECTION_FEE,
-    annualCapacityFees: defaultAnnualCapacityFees()
+    annualCapacityFees: defaultAnnualCapacityFees(),
+    patronPricing: { enabled: false, includeInspection: true, bands: [] }
   };
 }
 
@@ -34407,6 +34567,7 @@ async function loadMunicipalityFormElements(){
           if(typeof muniFormElements.venueInspectionFee !== 'number' || muniFormElements.venueInspectionFee < 0){
             muniFormElements.venueInspectionFee = VENUE_INSPECTION_FEE;
           }
+          muniFormElements.patronPricing = poa_normalizePatronPricing(muniFormElements.patronPricing);
           // Same fallback for the Annual capacity band fees — a record saved
           // before this feature existed (or one missing a category/band the
           // CEO never got to) falls back to $0 for whatever's missing rather
@@ -34447,7 +34608,7 @@ function populateFormElementSelects(){
   if(fe.eventTypes.some(t => t.name === currentEvent)) eventSelect.value = currentEvent;
 
   // Step 4's "Adding a venue will attract an inspection fee of..." notice —
-  // this municipality's own configured fee (Manage > Form Elements), not a
+  // this municipality's own configured fee (Manage > Pricing), not a
   // fixed platform-wide amount.
   const feeNotice = document.getElementById('venueInspectionFeeNotice');
   if(feeNotice) feeNotice.textContent = poa_formatCurrency(typeof fe.venueInspectionFee === 'number' ? fe.venueInspectionFee : VENUE_INSPECTION_FEE);
@@ -34702,6 +34863,15 @@ async function loadMunicipalityVenues(){
     if(window.ATDBackend && window.ATDBackend.isConfigured()){
       const rows = await window.ATDBackend.publicVenues(selectedMunicipality.id);
       dbVenues = rows || [];
+      // atd_public_venues returns a fixed field list that predates the
+      // "Municipal rate card" pricing source, so that one field comes from
+      // its own small function (backend/fix61_venue_public_pricing_source.sql).
+      try{
+        const ps = await window.ATDBackend.publicVenuePricing(selectedMunicipality.id);
+        const bySource = {};
+        (ps || []).forEach(r => { if(r && r.id != null) bySource[String(r.id)] = r.pricingSource; });
+        dbVenues.forEach(v => { if(bySource[String(v.id)]) v.pricingSource = bySource[String(v.id)]; });
+      } catch(e){ /* function not installed yet: venues keep whatever source the row carried */ }
     } else {
       const listResult = await window.storage.list('venue:', true);
       const keys = (listResult && listResult.keys) || [];
@@ -34962,11 +35132,16 @@ function renderDbVenueCard(venue){
   // Amusement step (id="patrons").
   const patronsForFeeNote = parseInt(poa_val('patrons'), 10) || 0;
   let feeNote;
-  if(venue.tieredPricing && venue.tierPrices){
+  if(poa_venueSource(venue) === 'card'){
+    const cb = poa_patronBand(poa_card(), patronsForFeeNote);
+    feeNote = cb
+      ? `${window.atdTierShort(cb.label)}: ${poa_formatCurrency(cb.price)} venue fee applies`
+      : `The venue fee at this venue depends on your expected number of patrons (entered on the Amusement step).`;
+  } else if(venue.tieredPricing && venue.tierPrices){
     const tierFee = poa_resolveVenueCost(venue, patronsForFeeNote);
     const tierLabel = poa_venueTierLabel(venue, patronsForFeeNote);
     feeNote = patronsForFeeNote
-      ? `Tiered pricing — ${tierLabel}: ${poa_formatCurrency(tierFee)} venue fee applies`
+      ? `Tiered pricing — ${window.atdTierShort(tierLabel)}: ${poa_formatCurrency(tierFee)} venue fee applies`
       : `Tiered pricing applies at this venue — the fee depends on your expected number of patrons (entered on the Amusement step).`;
   } else {
     feeNote = venue.cost ? `${poa_formatCurrency(venue.cost)} venue fee applies` : 'No venue fee on file for this venue.';
@@ -35136,8 +35311,14 @@ function computeCosts(){
   // actually charged, without re-deriving it later from a patron count that
   // may since have been edited on the record.
   let venueTierLabel = '';
+  // Rate-card details for this application (see poa_patronBand): the band
+  // actually charged, the inspection fee included with it (manually typed
+  // venues only), and whether the price can't be worked out yet because the
+  // expected patrons are blank/0.
+  let venueBand = null;
+  let venueNeedsPatrons = false;
   if(isAnnualLic){
-    // Set by this municipality's own CEO (Manage > Form Elements >
+    // Set by this municipality's own CEO (Manage > Pricing >
     // "Annual License — Capacity Band Fees") — three Registration of Use
     // categories, each with three capacity bands (see
     // ANNUAL_CAPACITY_CATEGORIES/ANNUAL_CAPACITY_BANDS above). Which raw
@@ -35190,19 +35371,35 @@ function computeCosts(){
     const patronsForTier = mdDaysNow ? (mdDaysNow[0].patrons || 0) : (parseInt(poa_val('patrons'), 10) || 0);
     const fee = dbVenue ? poa_resolveVenueCost(dbVenue, patronsForTier) : 0;
     venueTierLabel = dbVenue ? poa_venueTierLabel(dbVenue, patronsForTier) : '';
+    if(dbVenue && poa_venueSource(dbVenue) === 'card'){
+      if(venueTierLabel) venueBand = { label: venueTierLabel, price: fee, inspection: 0 };
+      else venueNeedsPatrons = true;
+    }
     venueLabel = fee
-      ? `Existing venue (from database) — ${venueTierLabel ? venueTierLabel + ' fee' : 'venue fee'} (${poa_formatCurrency(fee)})`
+      ? `Existing venue (from database) — ${venueTierLabel ? window.atdTierShort(venueTierLabel) + ' fee' : 'venue fee'} (${poa_formatCurrency(fee)})`
       : 'Existing venue (from database) — no venue fee on file';
     venueCostGross = fee;
     venueIsNew = false;
     venueFromDb = true;
   } else if(venueNameVal){
-    venueLabel = 'New venue — standard inspection fee';
-    // Set by this municipality's own CEO (Manage > Form Elements) — see
-    // loadMunicipalityFormElements() — rather than one fixed platform-wide
-    // amount; VENUE_INSPECTION_FEE is only the fallback for a municipality
-    // that hasn't set its own yet.
-    venueCostGross = (muniFormElements && typeof muniFormElements.venueInspectionFee === 'number') ? muniFormElements.venueInspectionFee : VENUE_INSPECTION_FEE;
+    // A venue the applicant typed in. With the CEO's patron-range rate card
+    // on, it is priced by expected patrons (plus the inspection fee when the
+    // CEO keeps it); otherwise the flat inspection fee set under Manage >
+    // Form Elements (VENUE_INSPECTION_FEE is only the fallback).
+    const mf = poa_manualVenueFee(mdDaysNow ? (mdDaysNow[0].patrons || 0) : poa_val('patrons'));
+    if(mf.usesCard){
+      if(mf.band){
+        venueTierLabel = mf.band.label;
+        venueBand = { label: mf.band.label, price: mf.bandFee, inspection: mf.inspection };
+        venueLabel = `New venue — ${mf.band.label}` + (mf.inspection ? ' + inspection fee' : '');
+      } else {
+        venueNeedsPatrons = true;
+        venueLabel = 'New venue — enter your expected patrons to calculate the venue fee';
+      }
+    } else {
+      venueLabel = 'New venue — standard inspection fee';
+    }
+    venueCostGross = mf.total;
     venueIsNew = true;
     venueFromDb = false;
   } else {
@@ -35219,7 +35416,7 @@ function computeCosts(){
     const mainName = venueNameVal || 'Day 1 venue';
     const day1Cost = venueCostGross;
     const day1Kind = venueFromDb ? 'registered' : (venueIsNew ? 'new' : 'none');
-    dayBreakdown.push({ date: mdDaysNow[0].date, patrons: mdDaysNow[0].patrons, venueName: mainName, kind: day1Kind, venueCost: day1Cost, tierLabel: venueTierLabel });
+    dayBreakdown.push({ date: mdDaysNow[0].date, patrons: mdDaysNow[0].patrons, venueName: mainName, kind: day1Kind, venueCost: day1Cost, tierLabel: venueTierLabel, inspection: (venueBand && day1Kind === 'new') ? venueBand.inspection : 0 });
     // A different location that is not in the venue database is inspected once,
     // however many days it is used on (an inspection is of the place, not the day).
     const inspected = new Set();
@@ -35227,16 +35424,31 @@ function computeCosts(){
       const d = mdDaysNow[i];
       let row;
       if(d.loc === 'main'){
-        const cost = mainDbVenue ? poa_resolveVenueCost(mainDbVenue, d.patrons) : 0;
-        row = { date: d.date, patrons: d.patrons, venueName: mainName, kind: day1Kind, venueCost: cost, tierLabel: mainDbVenue ? poa_venueTierLabel(mainDbVenue, d.patrons) : '' };
+        // A typed-in main venue is inspected once (Day 1); with the rate card
+        // on, each later day there is still priced by that day's patrons.
+        const mfMain = (!mainDbVenue && day1Kind === 'new') ? poa_manualVenueFee(d.patrons) : null;
+        const cost = mainDbVenue ? poa_resolveVenueCost(mainDbVenue, d.patrons) : (mfMain && mfMain.usesCard ? mfMain.bandFee : 0);
+        row = { date: d.date, patrons: d.patrons, venueName: mainName, kind: day1Kind, venueCost: cost, tierLabel: mainDbVenue ? poa_venueTierLabel(mainDbVenue, d.patrons) : (mfMain && mfMain.band ? mfMain.band.label : ''), inspection: 0 };
+        if((mainDbVenue && poa_venueSource(mainDbVenue) === 'card' && !row.tierLabel) || (mfMain && mfMain.needsPatrons)) venueNeedsPatrons = true;
       } else if(d.loc === 'db'){
         const v = dbVenues.find(x => x.id === d.venueId);
         row = { date: d.date, patrons: d.patrons, venueName: v ? v.name : 'Registered venue', kind: 'registered', venueCost: v ? poa_resolveVenueCost(v, d.patrons) : 0, tierLabel: v ? poa_venueTierLabel(v, d.patrons) : '', venueId: d.venueId };
+        if(v && poa_venueSource(v) === 'card' && !row.tierLabel) venueNeedsPatrons = true;
       } else {
         const key = (d.venueName + '|' + d.venueAddr).toLowerCase();
         const first = !inspected.has(key);
         inspected.add(key);
-        row = { date: d.date, patrons: d.patrons, venueName: d.venueName, venueAddr: d.venueAddr, kind: 'new', venueCost: first ? inspectionFee : 0, tierLabel: '', inspectionOnce: !first };
+        // Typed-in extra location: with the rate card on it is priced by that
+        // day's patrons, plus the inspection fee the first time only.
+        const mfN = poa_manualVenueFee(d.patrons);
+        let nCost, nLabel = '';
+        if(mfN.usesCard){
+          if(mfN.band){ nCost = mfN.bandFee + (first ? mfN.inspection : 0); nLabel = mfN.band.label; }
+          else { nCost = 0; venueNeedsPatrons = true; }
+        } else {
+          nCost = first ? inspectionFee : 0;
+        }
+        row = { date: d.date, patrons: d.patrons, venueName: d.venueName, venueAddr: d.venueAddr, kind: 'new', venueCost: nCost, tierLabel: nLabel, inspection: (mfN.usesCard && first) ? mfN.inspection : 0, inspectionOnce: !first };
       }
       dayBreakdown.push(row);
     }
@@ -35323,6 +35535,7 @@ function computeCosts(){
     applicationFeeBase, dayCount, dayBreakdown,
     isAnnual: isAnnualLic,
     venueLabel, venueCost, venueCostGross, venueIsNew, venueFromDb, venueTierLabel,
+    venueBand, venueNeedsPatrons,
     adItems, adTotal, adTotalGross, total,
     promoApplied: !!appliedPromotion,
     promoDiscountAmount,
@@ -35377,8 +35590,9 @@ function renderCosts(){
     html += `<div class="cost-group-header">Venue Cost</div>`;
     if(c.dayBreakdown && c.dayBreakdown.length){
       c.dayBreakdown.forEach((r, i) => {
-        const what = r.kind === 'registered' ? (r.tierLabel ? 'Permit Fee (Venue) — ' + r.tierLabel : 'Permit Fee (Venue)')
-          : r.kind === 'new' ? (r.inspectionOnce ? 'Venue Inspection Fee — already charged for this location' : 'Venue Inspection Fee')
+        const what = r.kind === 'registered' ? (r.tierLabel ? 'Permit Fee (Venue) — ' + window.atdTierShort(r.tierLabel) : 'Permit Fee (Venue)')
+          : r.kind === 'new' ? (r.tierLabel ? 'Venue Fee — ' + window.atdTierShort(r.tierLabel) + (r.inspection ? ' + inspection fee' : '')
+              : (r.inspectionOnce ? 'Venue Inspection Fee — already charged for this location' : 'Venue Inspection Fee'))
           : 'Venue fee';
         html += `<div class="cost-row"><span class="cost-label">Day ${i + 1} · ${poa_escapeHtml(r.date)} · ${poa_escapeHtml(r.venueName)} — ${poa_escapeHtml(what)}</span><span class="cost-amount">${poa_formatCurrency(r.venueCost)}</span></div>`;
       });
@@ -35387,7 +35601,7 @@ function renderCosts(){
     // has an assessed fee on file — no new inspection needed, so this reads as
     // "Permit Fee (Venue)". A manually-added venue (or nothing selected yet)
     // still needs the standard inspection, so it stays "Venue Inspection Fee".
-    html += `<div class="cost-row"><span class="cost-label">${c.venueFromDb ? (c.venueTierLabel ? 'Permit Fee (Venue) — ' + poa_escapeHtml(c.venueTierLabel) : 'Permit Fee (Venue)') : 'Venue Inspection Fee'}</span><span class="cost-amount">${poa_formatCurrency(c.venueCostGross)}</span></div>`;
+    html += `<div class="cost-row"><span class="cost-label">${c.venueNeedsPatrons ? 'Venue Fee — enter your expected patrons to calculate' : (c.venueFromDb ? (c.venueTierLabel ? 'Permit Fee (Venue) — ' + poa_escapeHtml(window.atdTierShort(c.venueTierLabel)) : 'Permit Fee (Venue)') : (c.venueBand ? 'Venue Fee — ' + poa_escapeHtml(window.atdTierShort(c.venueBand.label)) + (c.venueBand.inspection ? ' + inspection fee' : '') : 'Venue Inspection Fee'))}</span><span class="cost-amount">${poa_formatCurrency(c.venueCostGross)}</span></div>`;
 
     html += `<div class="cost-group-header">Advertisement Costs</div>`;
     if(c.adItems.length){
@@ -35409,6 +35623,15 @@ function renderCosts(){
 }
 
 async function poa_goReview(){
+  // Expected patrons may have been cleared after the venue step; the rate
+  // card can't price the venue without them.
+  if(poa_card() && poa_card().bands.length){
+    let cc = null; try{ cc = computeCosts(); }catch(e){}
+    if(cc && cc.venueNeedsPatrons){
+      poa_showToast('Please enter your expected number of patrons (Amusement step) so the venue fee can be calculated.');
+      return;
+    }
+  }
   document.getElementById('poa_stepHeader').classList.add('hidden');
   steps.forEach(id=> document.getElementById(id).classList.add('hidden'));
   document.getElementById('poa_stepReview').classList.remove('hidden');
@@ -36063,6 +36286,9 @@ async function buildApplicationRecord(appNumber){
       venueLabel: c.venueLabel,
       venueIsNew: c.venueIsNew,
       venueTierLabel: c.venueTierLabel || '',
+      // The rate-card band actually charged (saved so later edits to the card
+      // never change a filed application); null when the card wasn't used.
+      venueBand: c.venueBand || null,
       adTotal: c.adTotal,
       total: c.total,
       promoApplied: c.promoApplied,
@@ -37043,7 +37269,7 @@ async function mmPersist(){
     // backend/security_unique_receipt_number.sql) gets its own clear message.
     const serverMsg = String(window.__atdLastSaveError || '');
     if(/has already been used on another application/i.test(serverMsg)){
-      poa_showToast('That payment reference number has already been used on another application. Please check the number on your receipt, or contact the municipality.');
+      poa_showToast('That payment transaction number has already been used on another application. Please check the number on your receipt, or contact the municipality.');
     } else {
       poa_showToast('Could not save your changes right now. Please try again.');
     }
@@ -37275,8 +37501,8 @@ function attachDropzoneHandlers(dropzoneId, fileInputId, labelId){
 function uploadBlockHtml(idPrefix, submitLabel, submitFn){
   return `
     <div class="field-group">
-      <label for="${idPrefix}Ref">Reference Number</label>
-      <input type="text" id="${idPrefix}Ref" placeholder="Enter Reference Number">
+      <label for="${idPrefix}Ref">Transaction Number</label>
+      <input type="text" id="${idPrefix}Ref" placeholder="Enter Transaction Number">
     </div>
     <div class="mm-dropzone" id="${idPrefix}Dropzone" onclick="document.getElementById('${idPrefix}File').click()">
       <div class="mm-dropzone-plus">+</div>
@@ -37535,7 +37761,7 @@ async function submitApplicationFeeBankTransfer(){
   const fileName = file ? file.name : '';
 
   if(!ref || !fileName){
-    poa_showToast('Please enter a reference number and attach your receipt.');
+    poa_showToast('Please enter a transaction number and attach your receipt.');
     return;
   }
 
@@ -37697,7 +37923,7 @@ async function submitLicenseFeePayment(){
   const fileName = file ? file.name : '';
 
   if(!method || !ref || !fileName){
-    poa_showToast('Please select a payment method, enter a reference number, and attach your receipt.');
+    poa_showToast('Please select a payment method, enter a transaction number, and attach your receipt.');
     return;
   }
 
@@ -37765,7 +37991,7 @@ async function submitAdditionalPaymentStage(idx){
   const fileName = file ? file.name : '';
 
   if(!method || !ref || !fileName){
-    poa_showToast('Please select a payment method, enter a reference number, and attach your receipt.');
+    poa_showToast('Please select a payment method, enter a transaction number, and attach your receipt.');
     return;
   }
 
@@ -38117,10 +38343,10 @@ function renderMmSummary(){
     html += mmDetailRow(r.costs.venueLabel || 'Business/Venue Fee', poa_formatCurrency(r.costs.venueCost));
   } else {
     if(r.costs.dayBreakdown && r.costs.dayBreakdown.length){
-      r.costs.dayBreakdown.forEach((row, i) => { html += mmDetailRow(window.atdCostDayLabel(row, i), poa_formatCurrency(row.venueCost)); });
+      r.costs.dayBreakdown.forEach((row, i) => { html += mmDetailRow(window.atdCostDayLabel(row, i, true), poa_formatCurrency(row.venueCost)); });
       html += mmDetailRow('Venue Cost (all days)', poa_formatCurrency(r.costs.venueCost));
     } else {
-      html += mmDetailRow(r.costs.venueIsNew ? 'Venue Inspection Fee' : 'Venue Cost', poa_formatCurrency(r.costs.venueCost) + (r.costs.venueTierLabel ? ' — ' + r.costs.venueTierLabel : ''));
+      html += mmDetailRow(window.atdVenueLabel(r.costs), poa_formatCurrency(r.costs.venueCost) + (r.costs.venueTierLabel ? ' — ' + window.atdTierShort(r.costs.venueTierLabel) : ''));
     }
     html += mmDetailRow('Advertisement total', poa_formatCurrency(r.costs.adTotal));
   }
@@ -38932,8 +39158,8 @@ async function printPaymentAdvice(previewRecord){
       ${isAnnual
         ? `<div class="doc-breakdown-row"><span>${poa_escapeHtml(r.costs.venueLabel || 'Business/Venue Fee')}:</span><span>${poa_formatCurrency(r.costs.venueCost)}</span></div>`
         : (r.costs.dayBreakdown && r.costs.dayBreakdown.length
-          ? r.costs.dayBreakdown.map((row, i) => `<div class="doc-breakdown-row"><span>${poa_escapeHtml(window.atdCostDayLabel(row, i))}:</span><span>${poa_formatCurrency(row.venueCost)}</span></div>`).join('')
-          : `<div class="doc-breakdown-row"><span>${r.costs.venueIsNew ? 'Venue Inspection Fee' : 'Venue Cost'}${r.costs.venueTierLabel ? ' (' + poa_escapeHtml(r.costs.venueTierLabel) + ')' : ''}:</span><span>${poa_formatCurrency(r.costs.venueCost)}</span></div>`)
+          ? r.costs.dayBreakdown.map((row, i) => `<div class="doc-breakdown-row"><span>${poa_escapeHtml(window.atdCostDayLabel(row, i, true))}:</span><span>${poa_formatCurrency(row.venueCost)}</span></div>`).join('')
+          : `<div class="doc-breakdown-row"><span>${window.atdVenueLabel(r.costs)}${r.costs.venueTierLabel ? ' (' + poa_escapeHtml(window.atdTierShort(r.costs.venueTierLabel)) + ')' : ''}:</span><span>${poa_formatCurrency(r.costs.venueCost)}</span></div>`)
       + `
       <div class="doc-breakdown-row"><span>Advertisement Costs:</span><span>${poa_formatCurrency(r.costs.adTotal)}</span></div>`
       }
@@ -40634,6 +40860,7 @@ function setupSidebarForUser(){
   document.getElementById('navSettings').classList.toggle('hidden', !hasPerm('manageUsers'));
   document.getElementById('navArchive').classList.toggle('hidden', !hasPerm('manageUsers'));
   document.getElementById('navFormElements').classList.toggle('hidden', !hasPerm('manageUsers'));
+  document.getElementById('navPricing').classList.toggle('hidden', !hasPerm('manageUsers'));
   document.getElementById('navSlaBreaches').classList.toggle('hidden', !hasPerm('review'));
   document.getElementById('navEventsCalendar').classList.toggle('hidden', !hasPerm('review'));
   // Promotions is CEO-level (same gate as financial config like Bank Account) —
@@ -40677,7 +40904,7 @@ function setupSidebarForUser(){
 
 // ==================== Navigation ====================
 function muni_goPage(page, keepAppsActive){
-  if((page === 'users' || page === 'signatures' || page === 'bank' || page === 'reports' || page === 'permits' || page === 'settings' || page === 'archive' || page === 'formElements') && !hasPerm('manageUsers')){
+  if((page === 'users' || page === 'signatures' || page === 'bank' || page === 'reports' || page === 'permits' || page === 'settings' || page === 'archive' || page === 'formElements' || page === 'pricing') && !hasPerm('manageUsers')){
     muni_showToast("You don't have permission to view this.");
     page = 'dashboard';
   }
@@ -40714,7 +40941,7 @@ function muni_goPage(page, keepAppsActive){
   (document.getElementById('muni_page-' + page) || document.getElementById('page-' + page)).classList.remove('hidden');
   const navKey = keepAppsActive ? 'applications' : page;
   document.querySelectorAll('#shell-muni .nav-item').forEach(n => n.classList.toggle('active', n.dataset.page === navKey));
-  const titles = { dashboard: 'Dashboard', applications: 'Applications', payments: 'Payments', creditLog: 'Credit Log', venues: 'Venues', ads: 'Advertisements', watchlist: 'Watchlist', slaBreaches: 'SLA Breaches', reports: 'Reports', permits: 'Permits', users: 'Users & Roles', appdetail: 'Application Details', signatures: 'Permits & Signatures', bank: 'Bank Account', settings: 'SLA Policy', profile: 'Profile', archive: 'Archive', formElements: 'Form Elements', promotions: 'Promotions', eventsCalendar: 'Events Calendar', billing: 'Subscription & Billing' };
+  const titles = { dashboard: 'Dashboard', applications: 'Applications', payments: 'Payments', creditLog: 'Credit Log', venues: 'Venues', ads: 'Advertisements', watchlist: 'Watchlist', slaBreaches: 'SLA Breaches', reports: 'Reports', permits: 'Permits', users: 'Users & Roles', appdetail: 'Application Details', signatures: 'Permits & Signatures', bank: 'Bank Account', settings: 'SLA Policy', profile: 'Profile', archive: 'Archive', formElements: 'Form Elements', pricing: 'Pricing', promotions: 'Promotions', eventsCalendar: 'Events Calendar', billing: 'Subscription & Billing' };
   document.getElementById('muni_topbarTitle').textContent = titles[page];
   if(page === 'bank') loadBankDetails();
   if(page === 'signatures') { loadSignature(); loadLogo(); }
@@ -40728,6 +40955,7 @@ function muni_goPage(page, keepAppsActive){
   if(page === 'profile') renderMuniProfile();
   if(page === 'archive') renderArchiveYears();
   if(page === 'formElements') renderFormElements();
+  if(page === 'pricing') renderPricingPage();
   if(page === 'promotions') renderPromotions();
   if(page === 'eventsCalendar') goEventsCalendarPage();
   if(page === 'billing') renderMuniBilling();
@@ -41365,20 +41593,104 @@ const DEFAULT_VENUE_INSPECTION_FEE = 5000;
 // own script scope exactly (portal scripts are isolated IIFEs/script tags,
 // so this is a deliberate duplicate, same as DEFAULT_VENUE_INSPECTION_FEE
 // above).
+// A venue's pricing source: 'flat' (its own single cost), 'tiers' (its own
+// three prices for the fixed ranges above) or 'card' (the municipality's
+// patron-range rate card, set by the CEO on the Pricing page). Venues saved
+// before the choice existed carry only tieredPricing, which maps to
+// 'tiers' / 'flat' exactly as before.
+function muni_venueSource(v){
+  if(!v) return 'flat';
+  if(v.pricingSource === 'card' || v.pricingSource === 'tiers' || v.pricingSource === 'flat') return v.pricingSource;
+  return v.tieredPricing ? 'tiers' : 'flat';
+}
+
+// ==================== Patron-range rate card ====================
+// formElementsConfig.patronPricing = { enabled, includeInspection, bands:[{from,to,price}] }
+// One flat price per event for the band the expected patrons fall in. `from`
+// is always derived (1, then the previous band's `to` + 1) and the last band
+// is open-ended (to: null), so bands can never overlap or leave a gap. A
+// card that is malformed in any way is treated as switched off.
+// Mirrored as poa_normalizePatronPricing()/poa_patronBand() in the applicant
+// portal's own script scope (portal scripts are isolated).
+function muni_normalizePatronPricing(raw){
+  const off = { enabled: false, includeInspection: true, bands: [] };
+  if(!raw || typeof raw !== 'object') return off;
+  const src = Array.isArray(raw.bands) ? raw.bands : [];
+  const bands = [];
+  let from = 1;
+  for(let i = 0; i < src.length; i++){
+    const b = src[i] || {};
+    const last = i === src.length - 1;
+    const price = Number(b.price);
+    if(b.price === '' || b.price == null || !isFinite(price) || price < 0) return off;
+    let to = null;
+    if(!last){
+      to = Math.floor(Number(b.to));
+      if(!isFinite(to) || to < from) return off;
+    }
+    bands.push({ from, to, price: Math.round(price * 100) / 100 });
+    if(!last) from = to + 1;
+  }
+  return { enabled: raw.enabled === true && bands.length > 0, includeInspection: raw.includeInspection !== false, bands };
+}
+function muni_patronRangeText(band){
+  return band.to == null ? `${band.from.toLocaleString('en-US')}+ patrons` : `${band.from.toLocaleString('en-US')}\u2013${band.to.toLocaleString('en-US')} patrons`;
+}
+// The band a patron count falls in, or null when the count is blank/0 or the
+// card has no usable bands. Ignores `enabled` on purpose: the switch only
+// governs manually typed venues; a registered venue set to "Municipal rate
+// card" always uses the card.
+function muni_patronBand(card, patrons){
+  const p = parseInt(patrons, 10);
+  if(!card || !Array.isArray(card.bands) || !card.bands.length || !(p >= 1)) return null;
+  for(let i = 0; i < card.bands.length; i++){
+    const b = card.bands[i];
+    if(b.to == null || p <= b.to) return { index: i + 1, price: b.price, label: `Band ${i + 1} (${muni_patronRangeText(b)})` };
+  }
+  return null;
+}
+function muni_cardUsable(){
+  const c = formElementsConfig && formElementsConfig.patronPricing;
+  return !!(c && Array.isArray(c.bands) && c.bands.length);
+}
+
 function muni_resolveVenueCost(venue, patronCount){
   if(!venue) return 0;
-  if(!venue.tieredPricing || !venue.tierPrices) return venue.cost || 0;
+  if(muni_venueSource(venue) === 'card'){
+    const b = muni_patronBand(formElementsConfig && formElementsConfig.patronPricing, patronCount);
+    return b ? b.price : 0;
+  }
+  if(muni_venueSource(venue) !== 'tiers' || !venue.tierPrices) return venue.cost || 0;
   const p = parseInt(patronCount, 10) || 0;
   if(p <= 300) return venue.tierPrices.tier1 || 0;
   if(p <= 999) return venue.tierPrices.tier2 || 0;
   return venue.tierPrices.tier3 || 0;
 }
 function muni_venueTierLabel(venue, patronCount){
-  if(!venue || !venue.tieredPricing) return '';
+  if(!venue) return '';
+  if(muni_venueSource(venue) === 'card'){
+    const b = muni_patronBand(formElementsConfig && formElementsConfig.patronPricing, patronCount);
+    return b ? b.label : '';
+  }
+  if(muni_venueSource(venue) !== 'tiers') return '';
   const p = parseInt(patronCount, 10) || 0;
-  if(p <= 300) return 'Tier 1 (1–300 patrons)';
-  if(p <= 999) return 'Tier 2 (301–999 patrons)';
+  if(p <= 300) return 'Tier 1 (1\u2013300 patrons)';
+  if(p <= 999) return 'Tier 2 (301\u2013999 patrons)';
   return 'Tier 3 (1000+ patrons)';
+}
+// Fee for a venue the applicant/staff TYPED IN (not a registered venue):
+// the rate-card band (+ the inspection fee when the CEO keeps it) when the
+// card is switched on, otherwise the flat inspection fee as before.
+function muni_manualVenueFee(patrons){
+  const insp = (formElementsConfig && typeof formElementsConfig.venueInspectionFee === 'number') ? formElementsConfig.venueInspectionFee : DEFAULT_VENUE_INSPECTION_FEE;
+  const card = formElementsConfig && formElementsConfig.patronPricing;
+  if(card && card.enabled && muni_cardUsable()){
+    const b = muni_patronBand(card, patrons);
+    if(!b) return { usesCard: true, band: null, bandFee: 0, inspection: 0, total: 0, needsPatrons: true };
+    const inspection = card.includeInspection ? insp : 0;
+    return { usesCard: true, band: b, bandFee: b.price, inspection, total: b.price + inspection };
+  }
+  return { usesCard: false, band: null, bandFee: 0, inspection: insp, total: insp };
 }
 
 // Mirrors the POA-side (applicant-facing) copy of these same three constants
@@ -41433,7 +41745,8 @@ function defaultFormElements(){
       { name: "Dance/Stage Shows", requiredDocuments: ["Ministry of Health Approval", "Fire Certification", "Police Approval (apply online)", "Liability Insurance", "Emergency Contingency Plan", "NSWMA"] }
     ],
     venueInspectionFee: DEFAULT_VENUE_INSPECTION_FEE,
-    annualCapacityFees: defaultAnnualCapacityFees()
+    annualCapacityFees: defaultAnnualCapacityFees(),
+    patronPricing: { enabled: false, includeInspection: true, bands: [] }
   };
 }
 
@@ -41458,6 +41771,7 @@ async function loadFormElementsConfig(){
         if(typeof formElementsConfig.venueInspectionFee !== 'number' || formElementsConfig.venueInspectionFee < 0){
           formElementsConfig.venueInspectionFee = DEFAULT_VENUE_INSPECTION_FEE;
         }
+        formElementsConfig.patronPricing = muni_normalizePatronPricing(formElementsConfig.patronPricing);
         // A record saved before Annual Capacity Band Fees became
         // configurable here won't carry this field yet (or may carry a
         // partial/corrupt shape) — fall back to $0 per band/category rather
@@ -41485,9 +41799,6 @@ async function renderFormElements(){
   await loadFormElementsConfig();
   renderFormElementTable('business');
   renderFormElementTable('event');
-  const feeInput = document.getElementById('venueInspectionFeeInput');
-  if(feeInput) feeInput.value = formElementsConfig.venueInspectionFee;
-  renderAnnualCapacityFeeInputs();
 }
 
 // Populates the 9 Annual License Capacity Band Fee inputs (3 registration-
@@ -41502,50 +41813,160 @@ function renderAnnualCapacityFeeInputs(){
   });
 }
 
-// Set by this municipality's CEO — read at wizard time by the applicant-
-// facing script's own computeCosts() via muniFormElements.venueInspectionFee
-// (see loadMunicipalityFormElements() there), replacing what used to be one
-// fixed, hardwired $5,000 fee for every municipality on the platform.
-async function saveVenueInspectionFee(){
-  const val = parseFloat(document.getElementById('venueInspectionFeeInput').value);
-  if(isNaN(val) || val < 0){
-    muni_showToast('Please enter a valid, non-negative fee.');
-    return;
-  }
-  if(!formElementsConfig) formElementsConfig = defaultFormElements();
-  formElementsConfig.venueInspectionFee = Math.round(val * 100) / 100;
-  await persistFormElementsConfig();
-  muni_showToast(`Venue Inspection Fee updated to ${muni_formatCurrency(formElementsConfig.venueInspectionFee)}.`);
-}
-window.saveVenueInspectionFee = saveVenueInspectionFee;
-
-// Set by this municipality's CEO — read at wizard time by the applicant-
-// facing script's own computeCosts() via muniFormElements.annualCapacityFees
-// (see loadMunicipalityFormElements() there). For an Annual license, the fee
-// charged depends on the applicant's Registration of Use selection (Grounds
-// Only / Building Only / Grounds and Building) and which capacity band their
-// entered capacity falls into — this saves all 9 category × band figures at
-// once.
-async function saveAnnualCapacityFees(){
+// Read at wizard time by the applicant-facing script's own computeCosts() via
+// muniFormElements.annualCapacityFees (see loadMunicipalityFormElements()
+// there). For an Annual license, the fee charged depends on the applicant's
+// Registration of Use selection (Grounds Only / Building Only / Grounds and
+// Building) and which capacity band their entered capacity falls into. Edited
+// on the Pricing page and saved together with the rest of it
+// (pricing_save()); returns { error } or { fees } for all 9 figures.
+function pricing_readCapacityFees(){
   const fees = {};
   for(const cat of ANNUAL_CAPACITY_CATEGORIES){
     fees[cat.key] = {};
     for(const band of ANNUAL_CAPACITY_BANDS){
       const input = document.getElementById(`capFee_${cat.slug}_${band.key}`);
       const val = parseFloat(input ? input.value : NaN);
-      if(isNaN(val) || val < 0){
-        muni_showToast('Please enter a valid, non-negative fee for every capacity band.');
-        return;
-      }
+      if(isNaN(val) || val < 0) return { error: 'Enter a valid, non-negative fee for every Annual License capacity band.' };
       fees[cat.key][band.key] = Math.round(val * 100) / 100;
     }
   }
-  if(!formElementsConfig) formElementsConfig = defaultFormElements();
-  formElementsConfig.annualCapacityFees = fees;
-  await persistFormElementsConfig();
-  muni_showToast('Annual License capacity band fees updated.');
+  return { fees };
 }
-window.saveAnnualCapacityFees = saveAnnualCapacityFees;
+
+// ==================== Pricing page (CEO) ====================
+let pricingDraft = null; // { enabled, includeInspection, inspectionFee, bands:[{to, price}] } — raw input strings
+function pricing_defaultDraftBands(){ return [{ to: '300', price: '' }, { to: '1000', price: '' }, { to: '', price: '' }]; }
+async function renderPricingPage(){
+  await loadFormElementsConfig();
+  const c = formElementsConfig.patronPricing || { enabled: false, includeInspection: true, bands: [] };
+  pricingDraft = {
+    enabled: !!c.enabled,
+    includeInspection: c.includeInspection !== false,
+    inspectionFee: String(formElementsConfig.venueInspectionFee),
+    bands: c.bands && c.bands.length ? c.bands.map(b => ({ to: b.to == null ? '' : String(b.to), price: String(b.price) })) : pricing_defaultDraftBands()
+  };
+  pricing_paint();
+  renderAnnualCapacityFeeInputs();
+  pricing_hideError();
+}
+function pricing_paint(){
+  const d = pricingDraft; if(!d) return;
+  document.getElementById('pricing_enabled').checked = d.enabled;
+  document.getElementById('pricing_includeInspection').checked = d.includeInspection;
+  document.getElementById('pricing_inspectionFee').value = d.inspectionFee;
+  const rows = document.getElementById('pricing_rows');
+  const n = d.bands.length;
+  rows.innerHTML = d.bands.map((b, i) => {
+    const last = i === n - 1;
+    return `<tr>
+      <td><span class="badge badge-blue">Band ${i + 1}</span></td>
+      <td><input type="text" id="pricing_from_${i}" disabled style="width:110px;"></td>
+      <td>${last ? '<span style="color:var(--text-muted); font-size:13px;">and above</span>' : `<input type="number" id="pricing_to_${i}" min="1" step="1" value="${muni_escapeHtml(b.to)}" style="width:110px;" oninput="pricing_input()">`}</td>
+      <td><input type="number" id="pricing_price_${i}" min="0" step="0.01" value="${muni_escapeHtml(b.price)}" style="width:130px;" oninput="pricing_input()"></td>
+      <td>${i === 0 ? '' : `<button class="btn btn-sm" onclick="pricing_removeBand(${i})">Remove</button>`}</td>
+    </tr>`;
+  }).join('');
+  pricing_refreshDerived();
+}
+function pricing_readDom(){
+  const d = pricingDraft; if(!d) return;
+  d.enabled = document.getElementById('pricing_enabled').checked;
+  d.includeInspection = document.getElementById('pricing_includeInspection').checked;
+  d.inspectionFee = document.getElementById('pricing_inspectionFee').value;
+  d.bands.forEach((b, i) => {
+    const t = document.getElementById(`pricing_to_${i}`); if(t) b.to = t.value;
+    const pr = document.getElementById(`pricing_price_${i}`); if(pr) b.price = pr.value;
+  });
+}
+// Returns { error, card } — card is the normalized rate card when valid.
+function pricing_validate(){
+  const d = pricingDraft;
+  const fee = parseFloat(d.inspectionFee);
+  if(d.inspectionFee === '' || isNaN(fee) || fee < 0) return { error: 'Enter a valid, non-negative inspection fee.' };
+  if(!d.bands.length) return { error: 'Add at least one band.' };
+  let from = 1;
+  for(let i = 0; i < d.bands.length; i++){
+    const b = d.bands[i]; const last = i === d.bands.length - 1;
+    if(!last){
+      const to = Number(b.to);
+      if(b.to === '' || !Number.isInteger(to) || to < from) return { error: `Band ${i + 1}: "To" must be a whole number of ${from} or more.` };
+      from = to + 1;
+    }
+    const price = Number(b.price);
+    if(b.price === '' || !isFinite(price) || price < 0) return { error: `Band ${i + 1}: enter a price of 0 or more.` };
+  }
+  const card = muni_normalizePatronPricing({ enabled: d.enabled, includeInspection: d.includeInspection, bands: d.bands.map(b => ({ to: b.to, price: b.price })) });
+  if(!card.bands.length) return { error: 'The rate card is not valid.' };
+  return { card, fee: Math.round(fee * 100) / 100 };
+}
+function pricing_refreshDerived(){
+  const d = pricingDraft; if(!d) return;
+  // From column: 1, then the previous band's To + 1
+  let from = 1; let ok = true;
+  d.bands.forEach((b, i) => {
+    const el = document.getElementById(`pricing_from_${i}`);
+    if(el) el.value = ok ? from.toLocaleString('en-US') : '';
+    const to = Number(b.to);
+    if(i < d.bands.length - 1){ if(b.to !== '' && Number.isInteger(to) && to >= from) from = to + 1; else ok = false; }
+  });
+  // Live checker
+  const out = document.getElementById('pricing_checkResult');
+  const v = pricing_validate();
+  const patrons = parseInt(document.getElementById('pricing_checkPatrons').value, 10);
+  if(v.error){ out.textContent = 'Finish the rate card to check a price.'; return; }
+  if(!(patrons >= 1)){ out.textContent = 'Enter an expected number of patrons.'; return; }
+  const band = muni_patronBand(v.card, patrons);
+  const insp = d.includeInspection ? v.fee : 0;
+  out.innerHTML = `${muni_escapeHtml(band.label)} &mdash; <strong>${muni_formatCurrency(band.price)}</strong>` +
+    (insp ? ` + inspection fee ${muni_formatCurrency(insp)} = <strong>${muni_formatCurrency(band.price + insp)}</strong> (manually typed venue)` : ' (manually typed venue)');
+}
+function pricing_input(){ pricing_readDom(); pricing_refreshDerived(); pricing_hideError(); }
+function pricing_addBand(){
+  pricing_readDom();
+  if(pricingDraft.bands.length >= 10){ muni_showToast('A rate card can have up to 10 bands.'); return; }
+  pricingDraft.bands.push({ to: '', price: '' });
+  pricing_paint();
+}
+function pricing_removeBand(i){
+  pricing_readDom();
+  if(pricingDraft.bands.length <= 1) return;
+  pricingDraft.bands.splice(i, 1);
+  pricing_paint();
+}
+function pricing_showError(msg){ const e = document.getElementById('pricing_error'); e.textContent = msg; e.classList.remove('hidden'); }
+function pricing_hideError(){ const e = document.getElementById('pricing_error'); if(e) e.classList.add('hidden'); }
+async function pricing_save(){
+  pricing_readDom();
+  const v = pricing_validate();
+  if(v.error){ pricing_showError(v.error); return; }
+  const cf = pricing_readCapacityFees();
+  if(cf.error){ pricing_showError(cf.error); return; }
+  if(!formElementsConfig) formElementsConfig = defaultFormElements();
+  const before = formElementsConfig.patronPricing;
+  formElementsConfig.patronPricing = v.card;
+  formElementsConfig.venueInspectionFee = v.fee;
+  formElementsConfig.annualCapacityFees = cf.fees;
+  pricing_hideError();
+  await persistFormElementsConfig();
+  if(window.atdLogAudit){
+    try{
+      const ranges = v.card.bands.map((b, i) => `Band ${i + 1} ${muni_patronRangeText(b)}: ${muni_formatCurrency(b.price)}`).join('; ');
+      await window.atdLogAudit({ portal: 'muni', actor: currentUser.email, actorRole: currentUser.role, action: 'pricing.updated',
+        details: `Pricing saved. Patron-range pricing ${v.card.enabled ? 'on' : 'off'} for manually typed venues (${ranges}); venue inspection fee ${muni_formatCurrency(v.fee)}${v.card.enabled ? (v.card.includeInspection ? ', added on top of the band price' : ', not added on top of the band price') : ''}; Annual License capacity band fees saved.`,
+        muniId: currentUser.muniId });
+    }catch(e){}
+  }
+  muni_showToast('Pricing saved.');
+  pricing_paint();
+}
+window.renderPricingPage = renderPricingPage;
+window.pricing_input = pricing_input;
+window.pricing_hideError = pricing_hideError;
+window.pricing_addBand = pricing_addBand;
+window.pricing_removeBand = pricing_removeBand;
+window.pricing_save = pricing_save;
+
 
 function renderFormElementTable(kind){
   const body = document.getElementById(kind === 'business' ? 'formElementsBusinessBody' : 'formElementsEventBody');
@@ -41689,14 +42110,20 @@ async function removeFormElementType(kind, index){
 }
 
 async function resetFormElementsToDefault(){
-  if(!(await window.atdConfirm("Restore the platform default business types, event types, document requirements, Venue Inspection Fee, and Annual License Capacity Band Fees for this municipality? Any customizations you've made here will be lost."))) return;
+  if(!(await window.atdConfirm("Restore the platform default business types, event types and document requirements for this municipality? Any customizations you've made here will be lost. Your fees on the Pricing page are not affected."))) return;
+  // Fees live on the Pricing page now: keep them through a reset.
+  const keep = formElementsConfig ? {
+    venueInspectionFee: formElementsConfig.venueInspectionFee,
+    annualCapacityFees: formElementsConfig.annualCapacityFees,
+    patronPricing: formElementsConfig.patronPricing
+  } : null;
   formElementsConfig = defaultFormElements();
+  if(keep){
+    Object.keys(keep).forEach(k => { if(keep[k] != null) formElementsConfig[k] = keep[k]; });
+  }
   await persistFormElementsConfig();
   renderFormElementTable('business');
   renderFormElementTable('event');
-  const feeInput = document.getElementById('venueInspectionFeeInput');
-  if(feeInput) feeInput.value = formElementsConfig.venueInspectionFee;
-  renderAnnualCapacityFeeInputs();
   muni_showToast('Form elements reset to platform defaults.');
 }
 
@@ -42023,7 +42450,9 @@ function renderVenues(){
         <td class="cell-primary">${muni_escapeHtml(v.name)}${v.flagged ? `<div class="cell-sub" style="color:var(--red);">${muni_escapeHtml(v.flagReason)}</div>` : ''}</td>
         <td>${muni_escapeHtml(location)}</td>
         <td>${v.maxCap || 0}</td>
-        <td>${v.tieredPricing
+        <td>${muni_venueSource(v) === 'card'
+          ? `<span class="badge badge-blue" title="Charged from the rate card on the Pricing page">Rate card</span>`
+          : v.tieredPricing
           ? `<span class="badge badge-blue" title="Tier 1 (1–300): ${muni_formatCurrency(v.tierPrices && v.tierPrices.tier1)} · Tier 2 (301–999): ${muni_formatCurrency(v.tierPrices && v.tierPrices.tier2)} · Tier 3 (1000+): ${muni_formatCurrency(v.tierPrices && v.tierPrices.tier3)}">Tiered</span>`
           : muni_formatCurrency(v.cost)}</td>
         <td>${venueStatusBadge(v)}</td>
@@ -42105,12 +42534,13 @@ function openVenueModal(id){
     document.getElementById('venueFormStreetName').value = v.streetName || '';
     document.getElementById('venueFormDistrict').value = v.district || '';
     document.getElementById('venueFormCost').value = v.cost || 0;
-    document.getElementById('venueTieredToggle').checked = !!v.tieredPricing;
+    const vSrc = muni_venueSource(v);
+    document.getElementById('venuePS_' + vSrc).checked = true;
     const vTiers = v.tierPrices || {};
     document.getElementById('venueFormTier1').value = vTiers.tier1 || 0;
     document.getElementById('venueFormTier2').value = vTiers.tier2 || 0;
     document.getElementById('venueFormTier3').value = vTiers.tier3 || 0;
-    venueTieredToggleChanged();
+    venuePricingSourceChanged();
     document.getElementById('venueFormMaxCap').value = v.maxCap || '';
     document.getElementById('venueFormMaxParking').value = v.maxParking || '';
     document.getElementById('venueFormOwnerName').value = v.ownerName || '';
@@ -42132,8 +42562,8 @@ function openVenueModal(id){
     ['venueFormName','venueFormStreetNumber','venueFormStreetName','venueFormDistrict','venueFormCost','venueFormMaxCap','venueFormMaxParking','venueFormOwnerName','venueFormOwnerAddress','venueFormOwnerPhone','venueFormTier1','venueFormTier2','venueFormTier3'].forEach(id=>{
       document.getElementById(id).value = '';
     });
-    document.getElementById('venueTieredToggle').checked = false;
-    venueTieredToggleChanged();
+    document.getElementById('venuePS_flat').checked = true;
+    venuePricingSourceChanged();
     // A brand-new venue has no id yet (one is only generated once it's
     // actually saved — see saveVenue()'s newVenue.id below), and no permits
     // can be attached to it until it exists as a real record, so both
@@ -42158,11 +42588,24 @@ document.getElementById('venueActiveToggle').addEventListener('change', function
 // record (see saveVenue()) so switching back and forth never loses either
 // set of values, but only one is ever actually charged at application time
 // (see muni_resolveVenueCost()).
-function venueTieredToggleChanged(){
-  const tiered = document.getElementById('venueTieredToggle').checked;
-  document.getElementById('venueFormFlatCostGroup').classList.toggle('hidden', tiered);
-  document.getElementById('venueTierPricesSection').classList.toggle('hidden', !tiered);
+function venuePricingSource(){
+  const r = document.querySelector('input[name="venuePricingSource"]:checked');
+  return r ? r.value : 'flat';
 }
+function venuePricingSourceChanged(){
+  const src = venuePricingSource();
+  document.getElementById('venueFormFlatCostGroup').classList.toggle('hidden', src !== 'flat');
+  document.getElementById('venueTierPricesSection').classList.toggle('hidden', src !== 'tiers');
+  const note = document.getElementById('venueCardNote');
+  note.classList.toggle('hidden', src !== 'card');
+  if(src === 'card'){
+    const card = formElementsConfig && formElementsConfig.patronPricing;
+    document.getElementById('venueCardNoteText').innerHTML = (card && card.bands && card.bands.length)
+      ? 'This venue is charged from your rate card. Change prices on the <strong>Pricing</strong> page.'
+      : 'Your rate card is not set up yet. Set it up on the <strong>Pricing</strong> page before choosing this option.';
+  }
+}
+function venueTieredToggleChanged(){ venuePricingSourceChanged(); }
 
 async function saveVenue(){
   const name = document.getElementById('venueFormName').value.trim();
@@ -42171,7 +42614,12 @@ async function saveVenue(){
     return;
   }
 
-  const tieredPricing = document.getElementById('venueTieredToggle').checked;
+  const pricingSource = venuePricingSource();
+  const tieredPricing = pricingSource === 'tiers';
+  if(pricingSource === 'card' && !muni_cardUsable()){
+    muni_showToast('Set up your rate card on the Pricing page before choosing it for a venue.');
+    return;
+  }
   if(tieredPricing){
     const tier1Raw = document.getElementById('venueFormTier1').value;
     const tier2Raw = document.getElementById('venueFormTier2').value;
@@ -42196,6 +42644,7 @@ async function saveVenue(){
     // sync (not cleared) so switching the toggle off doesn't lose whatever
     // flat cost was last entered, and so a pre-existing integration reading
     // `cost` directly still sees a sane number rather than 0.
+    pricingSource,
     tieredPricing,
     tierPrices: {
       tier1: parseFloat(document.getElementById('venueFormTier1').value) || 0,
@@ -42259,7 +42708,9 @@ async function openVenueViewModal(id){
     ['Venue ID', v.id],
     ['Status', v.flagged ? `Flagged — ${v.flagReason}` : (v.active ? 'Active' : 'Inactive')],
     ['Address', [v.streetNumber, v.streetName, v.district].filter(Boolean).join(', ') || 'N/A'],
-    ...(v.tieredPricing
+    ...(muni_venueSource(v) === 'card'
+      ? [['Pricing', 'Municipal rate card — based on expected patrons (set on the Pricing page)']]
+      : v.tieredPricing
       ? [
           ['Pricing', 'Tiered — based on expected patrons'],
           ['Tier 1 (1–300 patrons)', muni_formatCurrency(v.tierPrices && v.tierPrices.tier1)],
@@ -45796,6 +46247,8 @@ async function muni_openManualAppModal(){
   document.getElementById('manualAppVenueManualFields').classList.remove('hidden');
 
   document.getElementById('muniManualAppModal').classList.remove('hidden');
+  muniManualAppFeeCache = null;
+  muni_updateManualFeePreview();
 }
 window.muni_openManualAppModal = muni_openManualAppModal;
 
@@ -45818,8 +46271,54 @@ window.muni_manualAppApplicantTypeChanged = muni_manualAppApplicantTypeChanged;
 function muni_manualAppVenueChanged(){
   const picked = document.getElementById('manualAppVenueSelect').value;
   document.getElementById('manualAppVenueManualFields').classList.toggle('hidden', !!picked);
+  muni_updateManualFeePreview();
 }
 window.muni_manualAppVenueChanged = muni_manualAppVenueChanged;
+
+// Live fee preview for a walk-in application — the same calculation
+// muni_createManualApplication() saves, so staff see the price before
+// creating the application.
+let muniManualAppFeeCache = null;
+async function muni_updateManualFeePreview(){
+  const box = document.getElementById('manualAppFeePreview');
+  if(!box) return;
+  if(muniManualAppFeeCache == null){
+    const rec = await muni_loadMyAgencyRecord();
+    muniManualAppFeeCache = (rec && rec.appFeeSpecial != null) ? rec.appFeeSpecial : 2500;
+  }
+  const patrons = document.getElementById('manualAppPatrons').value;
+  const pickedId = document.getElementById('manualAppVenueSelect').value;
+  const picked = pickedId ? venues.find(v => v.id === pickedId) : null;
+  const row = (l, a, strong) => `<div class="cost-row"${strong ? ' style="font-weight:800;"' : ''}><span class="cost-label">${l}</span><span class="cost-amount">${a}</span></div>`;
+  let rows = '', venueTotal = 0, note = '';
+  const needsPatrons = !(parseInt(patrons, 10) >= 1);
+  if(picked){
+    const src = muni_venueSource(picked);
+    if(src === 'card' && needsPatrons){ note = 'Enter the expected patrons to calculate the venue fee.'; }
+    else{
+      venueTotal = muni_resolveVenueCost(picked, patrons);
+      const tl = muni_venueTierLabel(picked, patrons);
+      rows += row(`Venue fee${tl ? ' \u2014 ' + muni_escapeHtml(tl) : ''}`, muni_formatCurrency(venueTotal));
+    }
+  } else {
+    const f = muni_manualVenueFee(patrons);
+    if(f.usesCard && f.needsPatrons){ note = 'Enter the expected patrons to calculate the venue fee.'; }
+    else{
+      venueTotal = f.total;
+      if(f.usesCard) rows += row(`Venue fee \u2014 ${muni_escapeHtml(f.band.label)}`, muni_formatCurrency(f.bandFee));
+      if(f.inspection > 0 || !f.usesCard) rows += row('Venue inspection fee', muni_formatCurrency(f.inspection));
+    }
+  }
+  if(note){
+    box.innerHTML = `<div style="font-size:13px; font-weight:800; margin-bottom:8px;">Fee preview</div><div style="font-size:13px; color:var(--text-muted);">${note}</div>`;
+    return;
+  }
+  box.innerHTML = `<div style="font-size:13px; font-weight:800; margin-bottom:8px;">Fee preview</div>` + rows +
+    row('Atendify application fee', muni_formatCurrency(muniManualAppFeeCache)) +
+    row('Total', muni_formatCurrency(muniManualAppFeeCache + venueTotal), true) +
+    `<div style="font-size:12.5px; color:var(--text-muted); margin-top:8px;">Calculated from your Pricing settings. It updates as you change the patrons or venue.</div>`;
+}
+window.muni_updateManualFeePreview = muni_updateManualFeePreview;
 
 // ---- Company Directors (manual entry) — mirrors the online wizard's own
 // openDirectorModal/createDirector/removeDirector/renderDirectors, against
@@ -46037,10 +46536,20 @@ async function muni_createManualApplication(){
   // municipality-wide fee the CEO configured under Manage > Form Elements
   // (formElementsConfig.venueInspectionFee), falling back to the platform
   // default if the CEO hasn't set one.
-  const venueCost = pickedVenue
-    ? muni_resolveVenueCost(pickedVenue, patrons)
-    : ((formElementsConfig && typeof formElementsConfig.venueInspectionFee === 'number') ? formElementsConfig.venueInspectionFee : DEFAULT_VENUE_INSPECTION_FEE);
-  const venueTierLabel = pickedVenue ? muni_venueTierLabel(pickedVenue, patrons) : '';
+  const manualFee = pickedVenue ? null : muni_manualVenueFee(patrons);
+  const cardInUse = pickedVenue ? muni_venueSource(pickedVenue) === 'card' : manualFee.usesCard;
+  if(cardInUse && !(parseInt(patrons, 10) >= 1)){
+    errorBox.textContent = 'Please enter the expected number of patrons (1 or more) — the venue fee depends on it.';
+    errorBox.classList.remove('hidden');
+    return;
+  }
+  const venueCost = pickedVenue ? muni_resolveVenueCost(pickedVenue, patrons) : manualFee.total;
+  const venueTierLabel = pickedVenue ? muni_venueTierLabel(pickedVenue, patrons) : (manualFee.band ? manualFee.band.label : '');
+  // The rate-card band actually charged, saved on the application so later
+  // edits to the card never change a filed application.
+  const venueBand = pickedVenue
+    ? (cardInUse ? { label: venueTierLabel, price: venueCost, inspection: 0 } : null)
+    : (manualFee.band ? { label: manualFee.band.label, price: manualFee.bandFee, inspection: manualFee.inspection } : null);
 
   if(!window.storage){
     errorBox.textContent = "This environment doesn't support saving applications right now.";
@@ -46167,7 +46676,7 @@ async function muni_createManualApplication(){
         ownershipFileName: ''
       },
       costs: {
-        applicationFee, venueCost, venueLabel: venueName, venueIsNew, venueTierLabel,
+        applicationFee, venueCost, venueLabel: venueName, venueIsNew, venueTierLabel, venueBand,
         adTotal: 0, total: applicationFee + venueCost,
         promoApplied: false, promoCode: '', promoName: '', promoAppliesTo: '', promoDiscount: 0, promotionId: null
       },
@@ -46803,7 +47312,7 @@ function renderSubmissionColumn(a){
       r.costs.dayBreakdown.forEach((row, i) => { html += detailRow(muni_escapeHtml(window.atdCostDayLabel(row, i)), muni_formatCurrency(row.venueCost)); });
       html += detailRow('Venue Cost (all days)', muni_formatCurrency(r.costs.venueCost));
     } else {
-      html += detailRow(a.venueIsNew ? 'Venue Inspection Fee' : 'Venue Cost', muni_formatCurrency(r.costs.venueCost) + (r.costs.venueTierLabel ? ' — ' + r.costs.venueTierLabel : ''));
+      html += detailRow(window.atdVenueLabel(r.costs), muni_formatCurrency(r.costs.venueCost) + (r.costs.venueTierLabel ? ' — ' + r.costs.venueTierLabel : ''));
     }
     if(a.venueIsNew){
       const registryLabel = a.venueRegistryStatus === 'accepted'
@@ -47310,7 +47819,7 @@ async function renderAppDetail(){
     // there's nothing for "View" to open. Every other method (Bank
     // Transfer/Cash) really did upload a file, so keeps the button.
     const isCreditPayment = licenseFeeReceipt.method === 'Municipal Credit';
-    cardsHtml += `<div class="readback-row">Applicant submitted: ${muni_escapeHtml(licenseFeeReceipt.fileName)} via ${muni_escapeHtml(licenseFeeReceipt.method || 'N/A')}${licenseFeeReceipt.referenceNumber ? `, ref# ${muni_escapeHtml(licenseFeeReceipt.referenceNumber)}` : ''}
+    cardsHtml += `<div class="readback-row">Applicant submitted: ${muni_escapeHtml(licenseFeeReceipt.fileName)} via ${muni_escapeHtml(licenseFeeReceipt.method || 'N/A')}${licenseFeeReceipt.referenceNumber ? `, txn# ${muni_escapeHtml(licenseFeeReceipt.referenceNumber)}` : ''}
       ${isCreditPayment ? '' : `<button class="btn btn-sm" style="margin-left:8px;" onclick="openApplicantFileModal('paymentReceipt')">View</button>`}</div>`;
   }
   if(a.paymentVerified){
@@ -49525,7 +50034,7 @@ async function muni_buildExportModel(a, progress){
       costs.dayBreakdown.forEach((row, i) => costRows.push(T(window.atdCostDayLabel(row, i), fmtMoney(row.venueCost))));
       costRows.push(T('Venue Cost (all days)', fmtMoney(costs.venueCost)));
     } else {
-      costRows.push(T(a.venueIsNew ? 'Venue Inspection Fee' : 'Venue Cost', fmtMoney(costs.venueCost) + (costs.venueTierLabel ? ' — ' + costs.venueTierLabel : '')));
+      costRows.push(T(window.atdVenueLabel(costs), fmtMoney(costs.venueCost) + (costs.venueTierLabel ? ' — ' + costs.venueTierLabel : '')));
     }
     (a.extraVenues || []).forEach(ev => {
       const label = ev.status === 'accepted'
@@ -49582,7 +50091,7 @@ async function muni_buildExportModel(a, progress){
   const pvRows = [];
   const municipalDue = (costs.total || 0) - (costs.applicationFee || 0);
   pvRows.push(T('Amount to verify', r.entrySource === 'manual' ? `${fmtMoney(costs.total)} (one combined counter payment incl. the ${fmtMoney(costs.applicationFee)} Atendify fee)` : `${fmtMoney(municipalDue)} payable to ${myMunicipalityName()} (excludes the ${fmtMoney(costs.applicationFee)} Atendify application fee)`));
-  if(rcpt && rcpt.fileName) pvRows.push(T('Applicant submitted', `${rcpt.fileName} via ${rcpt.method || 'N/A'}${rcpt.referenceNumber ? ', ref# ' + rcpt.referenceNumber : ''}`));
+  if(rcpt && rcpt.fileName) pvRows.push(T('Applicant submitted', `${rcpt.fileName} via ${rcpt.method || 'N/A'}${rcpt.referenceNumber ? ', txn# ' + rcpt.referenceNumber : ''}`));
   pvRows.push(T('Payment verified', a.paymentVerified ? 'Yes' : 'No', a.paymentVerified ? 'good' : 'bad'));
   if(a.paymentVerified){
     pvRows.push(T('Receipt #', a.paymentReceiptNumber));
@@ -50221,6 +50730,7 @@ window.openFlagVenueModal = openFlagVenueModal;
 window.openUserModal = openUserModal;
 window.openVenueModal = openVenueModal;
 window.venueTieredToggleChanged = venueTieredToggleChanged;
+window.venuePricingSourceChanged = venuePricingSourceChanged;
 window.deleteVenue = deleteVenue;
 window.openVenueViewModal = openVenueViewModal;
 window.openWatchlistAddModal = openWatchlistAddModal;
@@ -52329,7 +52839,7 @@ function admin_renderPaymentVerificationCard(a){
     return;
   }
 
-  html += `<div class="readback-row">Payment method: <strong>${admin_escapeHtml(payment.method || 'N/A')}${payment.referenceNumber ? ' (Ref #' + admin_escapeHtml(payment.referenceNumber) + ')' : ''}</strong></div>`;
+  html += `<div class="readback-row">Payment method: <strong>${admin_escapeHtml(payment.method || 'N/A')}${payment.referenceNumber ? ' (Txn #' + admin_escapeHtml(payment.referenceNumber) + ')' : ''}</strong></div>`;
   html += `<div class="readback-row">Amount: <strong>${amount}</strong></div>`;
   html += `<div class="readback-row">Date of payment: <strong>${admin_escapeHtml(payment.uploadedDate || 'N/A')}</strong></div>`;
   if(payment.fileName){
