@@ -11595,7 +11595,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     <!-- ===== PRICING PAGE (patron-range rate card) ===== -->
     <div class="page hidden" id="muni_page-pricing">
       <div style="margin-bottom:20px;">
-        <p style="font-size:13.5px; color:var(--text-muted); margin:0;">Set what applicants pay for the venue, based on how many patrons they expect. Only the CEO can change these.</p>
+        <p style="font-size:13.5px; color:var(--text-muted); margin:0;">Set the venue-related fees applicants pay: the patron-range rate card, the venue inspection fee and the Annual License capacity band fees. Only the CEO can change these.</p>
       </div>
 
       <div class="panel">
@@ -11617,17 +11617,81 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       </div>
 
       <div class="panel">
-        <div class="panel-head"><h2 style="font-size:18px;">Inspection fee</h2></div>
+        <div class="panel-head"><h2 style="font-size:18px;">Venue inspection fee</h2></div>
+        <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 14px;">Charged to an applicant who manually types in a venue not yet in your registered venues database &mdash; covers the initial inspection visit. Also used on walk-in applications entered by staff for a venue that isn't registered.</p>
+        <div class="field-group" style="max-width:220px; margin-bottom:14px;">
+          <label for="pricing_inspectionFee">Inspection fee (JMD)</label>
+          <input type="number" id="pricing_inspectionFee" min="0" step="0.01" placeholder="e.g. 5000" oninput="pricing_input()">
+        </div>
         <div class="toggle-row" style="margin-bottom:8px;">
           <label class="toggle-switch"><input type="checkbox" id="pricing_includeInspection" onchange="pricing_input()"><span class="toggle-slider"></span></label>
-          <span style="font-size:14px; font-weight:600;">Also charge the inspection fee on manually typed venues</span>
+          <span style="font-size:14px; font-weight:600;">When patron-range pricing is on, also charge the inspection fee on top of the band price</span>
         </div>
-        <p style="font-size:13px; color:var(--text-muted); margin:0 0 12px;">Shown to the applicant as its own line, after the band price. This is the same Venue Inspection Fee shown under Form Elements.</p>
-        <div class="field-group" style="max-width:220px;">
-          <label for="pricing_inspectionFee">Inspection fee (JMD)</label>
-          <input type="number" id="pricing_inspectionFee" min="0" step="0.01" oninput="pricing_input()">
-        </div>
+        <p style="font-size:13px; color:var(--text-muted); margin:0;">Shown to the applicant as part of the venue fee. With patron-range pricing off, the inspection fee is always the whole venue fee for a typed-in venue.</p>
       </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2 style="font-size:18px;">Annual License &mdash; Capacity Band Fees</h2></div>
+        <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 18px;">The License Fee charged on an Annual application depends on the applicant's Registration of Use (Grounds Only / Building Only / Grounds and Building) and which capacity band their entered capacity falls into. Set the fee for each of the 9 combinations below. Saved together with the rest of this page.</p>
+
+        <div style="display:flex; flex-direction:column; gap:18px;">
+          <div>
+            <h3 style="font-size:14px; margin:0 0 8px;">Grounds Only</h3>
+            <div class="field-row" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px;">
+              <div class="field-group">
+                <label for="capFee_GroundsOnly_band1">Up to 300 persons (JMD)</label>
+                <input type="number" id="capFee_GroundsOnly_band1" min="0" step="0.01" placeholder="e.g. 5000" oninput="pricing_hideError()">
+              </div>
+              <div class="field-group">
+                <label for="capFee_GroundsOnly_band2">301&ndash;1,000 persons (JMD)</label>
+                <input type="number" id="capFee_GroundsOnly_band2" min="0" step="0.01" placeholder="e.g. 10000" oninput="pricing_hideError()">
+              </div>
+              <div class="field-group">
+                <label for="capFee_GroundsOnly_band3">Over 1,000 persons (JMD)</label>
+                <input type="number" id="capFee_GroundsOnly_band3" min="0" step="0.01" placeholder="e.g. 20000" oninput="pricing_hideError()">
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h3 style="font-size:14px; margin:0 0 8px;">Building Only</h3>
+            <div class="field-row" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px;">
+              <div class="field-group">
+                <label for="capFee_BuildingOnly_band1">Up to 300 persons (JMD)</label>
+                <input type="number" id="capFee_BuildingOnly_band1" min="0" step="0.01" placeholder="e.g. 5000" oninput="pricing_hideError()">
+              </div>
+              <div class="field-group">
+                <label for="capFee_BuildingOnly_band2">301&ndash;1,000 persons (JMD)</label>
+                <input type="number" id="capFee_BuildingOnly_band2" min="0" step="0.01" placeholder="e.g. 10000" oninput="pricing_hideError()">
+              </div>
+              <div class="field-group">
+                <label for="capFee_BuildingOnly_band3">Over 1,000 persons (JMD)</label>
+                <input type="number" id="capFee_BuildingOnly_band3" min="0" step="0.01" placeholder="e.g. 20000" oninput="pricing_hideError()">
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h3 style="font-size:14px; margin:0 0 8px;">Grounds and Building</h3>
+            <div class="field-row" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px;">
+              <div class="field-group">
+                <label for="capFee_GroundsandBuilding_band1">Up to 300 persons (JMD)</label>
+                <input type="number" id="capFee_GroundsandBuilding_band1" min="0" step="0.01" placeholder="e.g. 5000" oninput="pricing_hideError()">
+              </div>
+              <div class="field-group">
+                <label for="capFee_GroundsandBuilding_band2">301&ndash;1,000 persons (JMD)</label>
+                <input type="number" id="capFee_GroundsandBuilding_band2" min="0" step="0.01" placeholder="e.g. 10000" oninput="pricing_hideError()">
+              </div>
+              <div class="field-group">
+                <label for="capFee_GroundsandBuilding_band3">Over 1,000 persons (JMD)</label>
+                <input type="number" id="capFee_GroundsandBuilding_band3" min="0" step="0.01" placeholder="e.g. 20000" oninput="pricing_hideError()">
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
 
       <div class="panel">
         <div class="panel-head"><h2 style="font-size:18px;">Check a price</h2></div>
@@ -11654,79 +11718,6 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     <div class="page hidden" id="muni_page-formElements">
       <div style="margin-bottom:20px;">
         <p style="font-size:13.5px; color:var(--text-muted); margin:0;">Customize the business types and event types shown on your municipality's application form, and which documents are required for each. Only the CEO can change these.</p>
-      </div>
-
-      <div class="panel">
-        <div class="panel-head"><h2 style="font-size:18px;">Venue Inspection Fee</h2></div>
-        <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 18px;">Charged to an applicant who manually types in a venue not yet in your registered venues database — covers the initial inspection visit. This is a separate charge from any Venue Cost assessed later if the venue is accepted into your database (see Venues > Venues Pending Review) — both are billed in full. Only the CEO can change this.</p>
-        <div class="field-group" style="max-width:220px;">
-          <label for="venueInspectionFeeInput">Fee (JMD)</label>
-          <input type="number" id="venueInspectionFeeInput" min="0" step="0.01" placeholder="e.g. 5000">
-        </div>
-        <button class="btn btn-primary btn-sm" onclick="saveVenueInspectionFee()">Save fee</button>
-      </div>
-
-      <div class="panel">
-        <div class="panel-head"><h2 style="font-size:18px;">Annual License &mdash; Capacity Band Fees</h2></div>
-        <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 18px;">The License Fee charged on an Annual application depends on the applicant's Registration of Use (Grounds Only / Building Only / Grounds and Building) and which capacity band their entered capacity falls into. Set the fee for each of the 9 combinations below. Only the CEO can change these.</p>
-
-        <div style="display:flex; flex-direction:column; gap:18px;">
-          <div>
-            <h3 style="font-size:14px; margin:0 0 8px;">Grounds Only</h3>
-            <div class="field-row">
-              <div class="field-group">
-                <label for="capFee_GroundsOnly_band1">Up to 300 persons (JMD)</label>
-                <input type="number" id="capFee_GroundsOnly_band1" min="0" step="0.01" placeholder="e.g. 5000">
-              </div>
-              <div class="field-group">
-                <label for="capFee_GroundsOnly_band2">301&ndash;1,000 persons (JMD)</label>
-                <input type="number" id="capFee_GroundsOnly_band2" min="0" step="0.01" placeholder="e.g. 10000">
-              </div>
-              <div class="field-group">
-                <label for="capFee_GroundsOnly_band3">Over 1,000 persons (JMD)</label>
-                <input type="number" id="capFee_GroundsOnly_band3" min="0" step="0.01" placeholder="e.g. 20000">
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <h3 style="font-size:14px; margin:0 0 8px;">Building Only</h3>
-            <div class="field-row">
-              <div class="field-group">
-                <label for="capFee_BuildingOnly_band1">Up to 300 persons (JMD)</label>
-                <input type="number" id="capFee_BuildingOnly_band1" min="0" step="0.01" placeholder="e.g. 5000">
-              </div>
-              <div class="field-group">
-                <label for="capFee_BuildingOnly_band2">301&ndash;1,000 persons (JMD)</label>
-                <input type="number" id="capFee_BuildingOnly_band2" min="0" step="0.01" placeholder="e.g. 10000">
-              </div>
-              <div class="field-group">
-                <label for="capFee_BuildingOnly_band3">Over 1,000 persons (JMD)</label>
-                <input type="number" id="capFee_BuildingOnly_band3" min="0" step="0.01" placeholder="e.g. 20000">
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <h3 style="font-size:14px; margin:0 0 8px;">Grounds and Building</h3>
-            <div class="field-row">
-              <div class="field-group">
-                <label for="capFee_GroundsandBuilding_band1">Up to 300 persons (JMD)</label>
-                <input type="number" id="capFee_GroundsandBuilding_band1" min="0" step="0.01" placeholder="e.g. 5000">
-              </div>
-              <div class="field-group">
-                <label for="capFee_GroundsandBuilding_band2">301&ndash;1,000 persons (JMD)</label>
-                <input type="number" id="capFee_GroundsandBuilding_band2" min="0" step="0.01" placeholder="e.g. 10000">
-              </div>
-              <div class="field-group">
-                <label for="capFee_GroundsandBuilding_band3">Over 1,000 persons (JMD)</label>
-                <input type="number" id="capFee_GroundsandBuilding_band3" min="0" step="0.01" placeholder="e.g. 20000">
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <button class="btn btn-primary btn-sm" style="margin-top:14px;" onclick="saveAnnualCapacityFees()">Save capacity band fees</button>
       </div>
 
       <div class="panel">
@@ -32310,7 +32301,7 @@ document.querySelectorAll('.app-logo-img').forEach(img => { img.src = ATENDIFY_L
 // appFeeSpecial, chosen by license type in computeCosts() below.
 const APPLICATION_FEE = 2500;
 // Fallback only, same as APPLICATION_FEE above — used when a municipality
-// hasn't set its own Venue Inspection Fee yet (Manage > Form Elements, see
+// hasn't set its own Venue Inspection Fee yet (Manage > Pricing, see
 // muniFormElements/loadMunicipalityFormElements() below) or when nothing's
 // selected yet. The CEO of each municipality can now set their own real
 // fee there instead of this being one fixed platform-wide amount.
@@ -34617,7 +34608,7 @@ function populateFormElementSelects(){
   if(fe.eventTypes.some(t => t.name === currentEvent)) eventSelect.value = currentEvent;
 
   // Step 4's "Adding a venue will attract an inspection fee of..." notice —
-  // this municipality's own configured fee (Manage > Form Elements), not a
+  // this municipality's own configured fee (Manage > Pricing), not a
   // fixed platform-wide amount.
   const feeNotice = document.getElementById('venueInspectionFeeNotice');
   if(feeNotice) feeNotice.textContent = poa_formatCurrency(typeof fe.venueInspectionFee === 'number' ? fe.venueInspectionFee : VENUE_INSPECTION_FEE);
@@ -35327,7 +35318,7 @@ function computeCosts(){
   let venueBand = null;
   let venueNeedsPatrons = false;
   if(isAnnualLic){
-    // Set by this municipality's own CEO (Manage > Form Elements >
+    // Set by this municipality's own CEO (Manage > Pricing >
     // "Annual License — Capacity Band Fees") — three Registration of Use
     // categories, each with three capacity bands (see
     // ANNUAL_CAPACITY_CATEGORIES/ANNUAL_CAPACITY_BANDS above). Which raw
@@ -41808,9 +41799,6 @@ async function renderFormElements(){
   await loadFormElementsConfig();
   renderFormElementTable('business');
   renderFormElementTable('event');
-  const feeInput = document.getElementById('venueInspectionFeeInput');
-  if(feeInput) feeInput.value = formElementsConfig.venueInspectionFee;
-  renderAnnualCapacityFeeInputs();
 }
 
 // Populates the 9 Annual License Capacity Band Fee inputs (3 registration-
@@ -41825,50 +41813,26 @@ function renderAnnualCapacityFeeInputs(){
   });
 }
 
-// Set by this municipality's CEO — read at wizard time by the applicant-
-// facing script's own computeCosts() via muniFormElements.venueInspectionFee
-// (see loadMunicipalityFormElements() there), replacing what used to be one
-// fixed, hardwired $5,000 fee for every municipality on the platform.
-async function saveVenueInspectionFee(){
-  const val = parseFloat(document.getElementById('venueInspectionFeeInput').value);
-  if(isNaN(val) || val < 0){
-    muni_showToast('Please enter a valid, non-negative fee.');
-    return;
-  }
-  if(!formElementsConfig) formElementsConfig = defaultFormElements();
-  formElementsConfig.venueInspectionFee = Math.round(val * 100) / 100;
-  await persistFormElementsConfig();
-  muni_showToast(`Venue Inspection Fee updated to ${muni_formatCurrency(formElementsConfig.venueInspectionFee)}.`);
-}
-window.saveVenueInspectionFee = saveVenueInspectionFee;
-
-// Set by this municipality's CEO — read at wizard time by the applicant-
-// facing script's own computeCosts() via muniFormElements.annualCapacityFees
-// (see loadMunicipalityFormElements() there). For an Annual license, the fee
-// charged depends on the applicant's Registration of Use selection (Grounds
-// Only / Building Only / Grounds and Building) and which capacity band their
-// entered capacity falls into — this saves all 9 category × band figures at
-// once.
-async function saveAnnualCapacityFees(){
+// Read at wizard time by the applicant-facing script's own computeCosts() via
+// muniFormElements.annualCapacityFees (see loadMunicipalityFormElements()
+// there). For an Annual license, the fee charged depends on the applicant's
+// Registration of Use selection (Grounds Only / Building Only / Grounds and
+// Building) and which capacity band their entered capacity falls into. Edited
+// on the Pricing page and saved together with the rest of it
+// (pricing_save()); returns { error } or { fees } for all 9 figures.
+function pricing_readCapacityFees(){
   const fees = {};
   for(const cat of ANNUAL_CAPACITY_CATEGORIES){
     fees[cat.key] = {};
     for(const band of ANNUAL_CAPACITY_BANDS){
       const input = document.getElementById(`capFee_${cat.slug}_${band.key}`);
       const val = parseFloat(input ? input.value : NaN);
-      if(isNaN(val) || val < 0){
-        muni_showToast('Please enter a valid, non-negative fee for every capacity band.');
-        return;
-      }
+      if(isNaN(val) || val < 0) return { error: 'Enter a valid, non-negative fee for every Annual License capacity band.' };
       fees[cat.key][band.key] = Math.round(val * 100) / 100;
     }
   }
-  if(!formElementsConfig) formElementsConfig = defaultFormElements();
-  formElementsConfig.annualCapacityFees = fees;
-  await persistFormElementsConfig();
-  muni_showToast('Annual License capacity band fees updated.');
+  return { fees };
 }
-window.saveAnnualCapacityFees = saveAnnualCapacityFees;
 
 // ==================== Pricing page (CEO) ====================
 let pricingDraft = null; // { enabled, includeInspection, inspectionFee, bands:[{to, price}] } — raw input strings
@@ -41883,6 +41847,7 @@ async function renderPricingPage(){
     bands: c.bands && c.bands.length ? c.bands.map(b => ({ to: b.to == null ? '' : String(b.to), price: String(b.price) })) : pricing_defaultDraftBands()
   };
   pricing_paint();
+  renderAnnualCapacityFeeInputs();
   pricing_hideError();
 }
 function pricing_paint(){
@@ -41975,16 +41940,20 @@ async function pricing_save(){
   pricing_readDom();
   const v = pricing_validate();
   if(v.error){ pricing_showError(v.error); return; }
+  const cf = pricing_readCapacityFees();
+  if(cf.error){ pricing_showError(cf.error); return; }
   if(!formElementsConfig) formElementsConfig = defaultFormElements();
   const before = formElementsConfig.patronPricing;
   formElementsConfig.patronPricing = v.card;
   formElementsConfig.venueInspectionFee = v.fee;
+  formElementsConfig.annualCapacityFees = cf.fees;
+  pricing_hideError();
   await persistFormElementsConfig();
   if(window.atdLogAudit){
     try{
       const ranges = v.card.bands.map((b, i) => `Band ${i + 1} ${muni_patronRangeText(b)}: ${muni_formatCurrency(b.price)}`).join('; ');
       await window.atdLogAudit({ portal: 'muni', actor: currentUser.email, actorRole: currentUser.role, action: 'pricing.updated',
-        details: `Patron-range pricing ${v.card.enabled ? 'on' : 'off'} for manually typed venues; inspection fee ${v.card.includeInspection ? 'kept' : 'not charged'} (${muni_formatCurrency(v.fee)}). ${ranges}.`,
+        details: `Pricing saved. Patron-range pricing ${v.card.enabled ? 'on' : 'off'} for manually typed venues (${ranges}); venue inspection fee ${muni_formatCurrency(v.fee)}${v.card.enabled ? (v.card.includeInspection ? ', added on top of the band price' : ', not added on top of the band price') : ''}; Annual License capacity band fees saved.`,
         muniId: currentUser.muniId });
     }catch(e){}
   }
@@ -41993,6 +41962,7 @@ async function pricing_save(){
 }
 window.renderPricingPage = renderPricingPage;
 window.pricing_input = pricing_input;
+window.pricing_hideError = pricing_hideError;
 window.pricing_addBand = pricing_addBand;
 window.pricing_removeBand = pricing_removeBand;
 window.pricing_save = pricing_save;
@@ -42140,14 +42110,20 @@ async function removeFormElementType(kind, index){
 }
 
 async function resetFormElementsToDefault(){
-  if(!(await window.atdConfirm("Restore the platform default business types, event types, document requirements, Venue Inspection Fee, and Annual License Capacity Band Fees for this municipality? Any customizations you've made here will be lost."))) return;
+  if(!(await window.atdConfirm("Restore the platform default business types, event types and document requirements for this municipality? Any customizations you've made here will be lost. Your fees on the Pricing page are not affected."))) return;
+  // Fees live on the Pricing page now: keep them through a reset.
+  const keep = formElementsConfig ? {
+    venueInspectionFee: formElementsConfig.venueInspectionFee,
+    annualCapacityFees: formElementsConfig.annualCapacityFees,
+    patronPricing: formElementsConfig.patronPricing
+  } : null;
   formElementsConfig = defaultFormElements();
+  if(keep){
+    Object.keys(keep).forEach(k => { if(keep[k] != null) formElementsConfig[k] = keep[k]; });
+  }
   await persistFormElementsConfig();
   renderFormElementTable('business');
   renderFormElementTable('event');
-  const feeInput = document.getElementById('venueInspectionFeeInput');
-  if(feeInput) feeInput.value = formElementsConfig.venueInspectionFee;
-  renderAnnualCapacityFeeInputs();
   muni_showToast('Form elements reset to platform defaults.');
 }
 
