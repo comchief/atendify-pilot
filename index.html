@@ -4921,6 +4921,28 @@
       }
       out.regulatoryDocuments = regOut;
     }
+    // Photo ID / Proof of Ownership uploaded again from the Main Menu after an
+    // officer rejected the original: stored inline under the application's own
+    // documents.<key>.fileData (the original files live under their own
+    // applicationPhotoId:/applicationOwnership: keys, which an applicant can't
+    // overwrite), offloaded the same way as regulatoryDocuments above.
+    if (client && out.documents && typeof out.documents === 'object') {
+      var fixOut = Object.assign({}, out.documents);
+      var fixKeys = Object.keys(fixOut);
+      for (var fx = 0; fx < fixKeys.length; fx++) {
+        var fixDoc = fixOut[fixKeys[fx]];
+        if (fixDoc && typeof fixDoc === 'object' && typeof fixDoc.fileData === 'string' && fixDoc.fileData.indexOf('data:') === 0 && fixDoc.fileData.length > OFFLOAD_THRESHOLD_BYTES) {
+          var fixField = 'documents__' + fixKeys[fx].replace(/[^a-zA-Z0-9]+/g, '_');
+          var fixPath = await storagePath(key, fixField);
+          var fixBlob = dataUrlToBlob(fixDoc.fileData);
+          var fixUp = await client.storage.from(BUCKET).upload(fixPath, fixBlob, { upsert: true, contentType: fixBlob.type });
+          if (!fixUp.error) {
+            fixOut[fixKeys[fx]] = Object.assign({}, fixDoc, { fileData: { __storageRef: fixPath, __mime: fixBlob.type } });
+          }
+        }
+      }
+      out.documents = fixOut;
+    }
     // JCF Required Documents (JAMMS/JCAP Approval — see renderMmJcfDocuments()
     // in atendify.html) follow the exact same embed-fileData-inline shape as
     // regulatoryDocuments above, just under their own top-level field so a
@@ -6469,6 +6491,31 @@
       } catch (e) {
         window.__atdLastSaveError = String((e && e.message) || '');
         window.atdShowDebugError('saveTrackedApplication(' + appNumber + ')', e);
+        return false;
+      }
+    },
+
+    // Re-upload of a REJECTED Photo ID / Proof of Ownership from the Main Menu.
+    // saveTrackedApplication() above does not carry changes to
+    // application.documents.<photoId|ownership> to the server, so this has its
+    // own tracking-code-verified function (backend/fixed_document_reupload.sql).
+    // Returns true only when the server confirms it stored the file and marked
+    // the document Submitted.
+    saveTrackedFixedDocument: async function (appNumber, trackingCode, key, fileName, fileData) {
+      if (!client) return false;
+      try {
+        var res = await atdWithClockSkewRetry(function () {
+          return client.rpc('atd_save_tracked_fixed_document', {
+            p_app_number: appNumber, p_tracking_code: trackingCode, p_key: key,
+            p_file_name: fileName, p_file_data: fileData
+          });
+        });
+        window.__atdLastSaveError = '';
+        if (res.error) { window.__atdLastSaveError = String(res.error.message || ''); window.atdShowDebugError('saveTrackedFixedDocument(' + appNumber + ')', res.error); return false; }
+        return res.data === true;
+      } catch (e) {
+        window.__atdLastSaveError = String((e && e.message) || '');
+        window.atdShowDebugError('saveTrackedFixedDocument(' + appNumber + ')', e);
         return false;
       }
     },
@@ -9442,7 +9489,7 @@
           <div>
             <div id="photoIdUploadGroup">
               <label>Photo ID</label>
-              <div class="upload-row" onclick="document.getElementById('filePhotoId').click()">
+              <div class="upload-row" onclick="atdIdScanPick('filePhotoId', event)">
                 <div class="upload-icon">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M12 4l-4 4M12 4l4 4"/><path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
                 </div>
@@ -9850,6 +9897,22 @@
               <div class="upload-sub" id="ownershipLabel">Click to upload document</div>
             </div>
             <input type="file" id="fileOwnership" onchange="fileChosen(this,'ownershipLabel')">
+          </div>
+
+          <!-- "Not applicable" is offered only for a venue the applicant types
+               in (never a registered one): shown/hidden by poa_syncOwnershipNA().
+               An officer reviews the answer and can reject it, which asks the
+               applicant to upload the document from the Main Menu. -->
+          <div id="ownershipNAWrap" class="hidden" style="margin:12px 0 4px;">
+            <label id="ownershipNALabel" style="display:flex; align-items:flex-start; gap:10px; padding:12px 14px; border:1px solid var(--border,#d8dde6); border-radius:10px; cursor:pointer; font-size:14px;">
+              <input type="checkbox" id="poa_ownershipNA" style="margin-top:3px;" onchange="poa_ownershipNAChanged()">
+              <span><strong>Proof of ownership/authorization is not applicable to this venue</strong><br>
+              <span style="color:var(--text-muted); font-size:13px;">Tick this if you don't have, or don't need, a document showing you own the venue or may use it. A municipal officer will review your answer and may ask you to upload a document later.</span></span>
+            </label>
+            <div id="ownershipNANote" class="hidden" style="display:flex; gap:8px; align-items:center; margin-top:10px; font-size:13px; color:#8a5a00;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+              <span>Marked not applicable &mdash; no upload needed now. It will be pending officer review after you submit.</span>
+            </div>
           </div>
 
           <div class="divider"></div>
@@ -33219,6 +33282,8 @@ function poa_resetWizard(){
   const vSel = document.getElementById('venueSearch');
   if(vSel){ Array.from(vSel.options).forEach(o => { if(o.value !== '') o.remove(); }); vSel.selectedIndex = 0; }
   const vManual = document.getElementById('manualVenueFields'); if(vManual) vManual.classList.add('hidden');
+  const naBox = document.getElementById('poa_ownershipNA'); if(naBox) naBox.checked = false;
+  if(typeof poa_syncOwnershipNA === 'function') poa_syncOwnershipNA();
   const vStatus = document.getElementById('venueSaveStatus'); if(vStatus) vStatus.textContent = '';
   const revMuni = document.getElementById('revMuni'); if(revMuni) revMuni.textContent = '—';
   flow.querySelectorAll('img[id$="PreviewImg"]').forEach(img => { img.removeAttribute('src'); });
@@ -33562,6 +33627,9 @@ function poa_findMissingRequiredField(stepNum, cfg){
   const checks = POA_FIELD_CHECKS[stepNum] || [];
   for(const f of checks){
     if(!cfg.poa[f.key]) continue; // not marked required by the admin
+    // Proof of ownership: ticking "not applicable" (manually entered venues
+    // only) satisfies the requirement; an officer reviews that answer later.
+    if(f.key === 'fileOwnership' && poa_ownershipNAOn()) continue;
     // Every file upload (Photo ID, Company Logo, Event Flier, Proof of
     // Ownership) is a real <input type="file"> that is ALWAYS display:none
     // by design — the visible control is the styled ".upload-row" div
@@ -33775,7 +33843,7 @@ function poa_goStep(n){
   document.getElementById('poa_progressFill').style.width = (displayNum/effSteps.length*100)+'%';
   currentStep = n;
   if(n === 3){ loadMunicipalityAdItems(); loadMunicipalityAdLocations(); }
-  if(n === 4){ loadMunicipalityVenues().then(poa_mdReapplyDay1Venue).catch(()=>{}).then(poa_updateVenueRequiredNotice); }
+  if(n === 4){ loadMunicipalityVenues().then(poa_mdReapplyDay1Venue).catch(()=>{}).then(poa_updateVenueRequiredNotice).then(poa_syncOwnershipNA); poa_syncOwnershipNA(); }
   if(n === 2 && poa_mdActive()){ poa_mdRender(); updateRequiredDocs(); }
   if(n === 5) renderCosts();
   window.scrollTo({top:0, behavior:'smooth'});
@@ -34827,6 +34895,64 @@ function toggleManualVenue(){
   document.getElementById('manualVenueFields').classList.toggle('hidden');
 }
 
+// ==================== Proof of Ownership: "not applicable" ====================
+// Offered only when the venue is manually entered (typed in, or one the
+// applicant saved from the manual form) — never for a registered venue from
+// the database, and never on the Annual path (which doesn't collect this
+// document at all). Ticking it stands in for the upload; the application is
+// filed with documents.ownership = { status: 'Not Applicable', ... } and a
+// municipal officer then Accepts it, or Rejects it (which asks the applicant
+// to upload the document from the Main Menu's Upload Documents section).
+function poa_ownershipNAEligible(){
+  if(document.querySelector('input[name="licenseType"]:checked')?.value === 'Annual') return false;
+  const vs = document.getElementById('venueSearch');
+  if(vs && String(vs.value).indexOf('db-') === 0) return false;
+  const manualOpen = !document.getElementById('manualVenueFields').classList.contains('hidden');
+  return manualOpen || !!poa_val('poa_venueName');
+}
+// True only when the box is ticked AND still applicable — so a tick left over
+// from before the applicant switched to a registered venue is simply ignored.
+function poa_ownershipNAOn(){
+  const cb = document.getElementById('poa_ownershipNA');
+  return !!(cb && cb.checked && poa_ownershipNAEligible());
+}
+function poa_syncOwnershipNA(){
+  const wrap = document.getElementById('ownershipNAWrap');
+  const row = document.querySelector('#ownershipDocsSection .upload-row');
+  if(!wrap || !row) return;
+  wrap.classList.toggle('hidden', !poa_ownershipNAEligible());
+  const on = poa_ownershipNAOn();
+  const lbl = document.getElementById('ownershipNALabel');
+  if(lbl) lbl.style.background = on ? '#fff8e6' : '';
+  document.getElementById('ownershipNANote').classList.toggle('hidden', !on);
+  row.style.opacity = on ? '.45' : '';
+  row.style.pointerEvents = on ? 'none' : '';
+  const sub = document.getElementById('ownershipLabel');
+  const input = document.getElementById('fileOwnership');
+  if(sub && !(input && input.files && input.files[0])){
+    sub.textContent = on ? 'Not needed \u2014 marked not applicable' : 'Click to upload document';
+  }
+}
+async function poa_ownershipNAChanged(){
+  const cb = document.getElementById('poa_ownershipNA');
+  const input = document.getElementById('fileOwnership');
+  if(cb.checked && input && input.files && input.files[0]){
+    const ok = await window.atdConfirm(`You've already chosen "${input.files[0].name}". Marking this not applicable will remove that file. Continue?`);
+    if(!ok){ cb.checked = false; poa_syncOwnershipNA(); return; }
+    input.value = '';
+    document.getElementById('ownershipLabel').textContent = 'Click to upload document';
+  }
+  poa_syncOwnershipNA();
+}
+window.poa_ownershipNAChanged = poa_ownershipNAChanged;
+(function(){
+  const mf = document.getElementById('manualVenueFields');
+  if(mf && window.MutationObserver) new MutationObserver(poa_syncOwnershipNA).observe(mf, { attributes: true, attributeFilter: ['class'] });
+  const vs = document.getElementById('venueSearch'); if(vs) vs.addEventListener('change', poa_syncOwnershipNA);
+  const vn = document.getElementById('poa_venueName'); if(vn) vn.addEventListener('input', poa_syncOwnershipNA);
+  document.querySelectorAll('input[name="licenseType"]').forEach(r => r.addEventListener('change', poa_syncOwnershipNA));
+})();
+
 let savedVenues = [];
 let dbVenues = [];
 
@@ -35786,7 +35912,9 @@ async function poa_goReview(){
     uploadsHtml += poa_uploadRowHtml('Business Registration Document', 'bizReg', fileHasValue('fileBizReg') || !!poa_profileAutofillBizRegData);
   } else {
     uploadsHtml += poa_uploadRowHtml('Event Flier', 'flier', fileHasValue('fileFlier'));
-    uploadsHtml += poa_uploadRowHtml('Proof of Ownership/Authorization', 'ownership', fileHasValue('fileOwnership'));
+    uploadsHtml += poa_ownershipNAOn()
+      ? rowHtml(['Proof of Ownership/Authorization', 'Marked not applicable \u2014 pending officer review'])
+      : poa_uploadRowHtml('Proof of Ownership/Authorization', 'ownership', fileHasValue('fileOwnership'));
   }
   document.getElementById('poa_revUploads').innerHTML = uploadsHtml;
 
@@ -35998,7 +36126,13 @@ async function buildApplicationRecord(appNumber){
     // poa_profileAutofillBizRegData in poa_applyProfileAutofill().
     flier: licType === 'Special' ? fileHasValue('fileFlier') : null,
     bizRegistration: licType === 'Annual' ? (fileHasValue('fileBizReg') || !!poa_profileAutofillBizRegData) : null,
-    ownership: licType === 'Annual' ? null : fileHasValue('fileOwnership')
+    // Not Applicable (manually entered venue only): no file; an officer
+    // Accepts it (status becomes Approved, notApplicable stays true) or
+    // Rejects it (the applicant then uploads from the Main Menu).
+    ownership: licType === 'Annual' ? null
+      : (poa_ownershipNAOn()
+          ? { uploaded: false, status: 'Not Applicable', notApplicable: true, officerNote: '', declaredDate: new Date().toISOString().slice(0, 10) }
+          : fileHasValue('fileOwnership'))
   };
 
   // Capture the Photo ID itself (not just whether one was uploaded) so it can
@@ -36078,7 +36212,7 @@ async function buildApplicationRecord(appNumber){
   {
     const ownershipInput = document.getElementById('fileOwnership');
     const ownershipFile = ownershipInput && ownershipInput.files && ownershipInput.files[0];
-    if(ownershipFile){
+    if(ownershipFile && !poa_ownershipNAOn()){
       ownershipFileName = ownershipFile.name;
       ownershipFileData = await poa_readFileAsDataUrl(ownershipFile);
     }
@@ -36271,7 +36405,8 @@ async function buildApplicationRecord(appNumber){
         ownerName: dbVenue ? (dbVenue.ownerName || '') : '',
         ownerAddress: dbVenue ? (dbVenue.ownerAddress || '') : '',
         ownerPhone: dbVenue ? (dbVenue.ownerPhone || '') : '',
-        ownershipFileName
+        ownershipFileName,
+        ownershipNotApplicable: poa_ownershipNAOn()
       };
     })(),
     costs: {
@@ -37226,7 +37361,9 @@ function mmUpdateDocsNavDot(){
   const dot = document.getElementById('mmDocsNavDot');
   if(!dot || !currentAppRecord) return;
   const docs = currentAppRecord.regulatoryDocuments || {};
-  const anyRejected = Object.keys(docs).some(name => docs[name] && docs[name].status === 'Rejected');
+  const fixed = currentAppRecord.documents || {};
+  const anyRejected = Object.keys(docs).some(name => docs[name] && docs[name].status === 'Rejected')
+    || ['ownership', 'photoId'].some(k => fixed[k] && typeof fixed[k] === 'object' && fixed[k].status === 'Rejected');
   dot.classList.toggle('hidden', !anyRejected);
 }
 
@@ -38058,6 +38195,14 @@ async function openJcfForm(){
       // no separately-stored files available for this application
     }
   }
+  // A Photo ID / Proof of Ownership uploaded from the Main Menu after an
+  // officer rejected the original is stored on the application record itself
+  // (documents.<key>.fileData) and takes the place of the original file.
+  {
+    const d = r.documents || {};
+    if(d.photoId && typeof d.photoId === 'object' && d.photoId.reuploaded && typeof d.photoId.fileData === 'string') photoIdFileData = d.photoId.fileData;
+    if(d.ownership && typeof d.ownership === 'object' && d.ownership.reuploaded && typeof d.ownership.fileData === 'string') ownershipFileData = d.ownership.fileData;
+  }
   const payload = {
     appNumber: r.appNumber,
     trackingCode: r.trackingCode,
@@ -38175,6 +38320,14 @@ async function openJfbForm(){
     } catch(err){
       // no separately-stored files available for this application
     }
+  }
+  // A Photo ID / Proof of Ownership uploaded from the Main Menu after an
+  // officer rejected the original is stored on the application record itself
+  // (documents.<key>.fileData) and takes the place of the original file.
+  {
+    const d = r.documents || {};
+    if(d.photoId && typeof d.photoId === 'object' && d.photoId.reuploaded && typeof d.photoId.fileData === 'string') photoIdFileData = d.photoId.fileData;
+    if(d.ownership && typeof d.ownership === 'object' && d.ownership.reuploaded && typeof d.ownership.fileData === 'string') ownershipFileData = d.ownership.fileData;
   }
   const payload = {
     appNumber: r.appNumber,
@@ -39321,6 +39474,111 @@ async function printNoticeOfApplication(previewRecord){
 }
 
 // ---- Required documents upload ----
+// ---- Photo ID / Proof of Ownership on the Upload Documents view ----
+// These two are collected in the wizard, not from regulatoryDocList, so they
+// normally have no tile here. A tile appears only when (a) an officer rejected
+// the document (or rejected a "not applicable" answer) and the applicant must
+// upload it, (b) the applicant marked Proof of Ownership not applicable and is
+// waiting on / has received the officer's decision, or (c) the applicant
+// already uploaded it from here (so they can see its status).
+const MM_FIXED_DOCS = [
+  { key: 'ownership', label: 'Proof of Ownership/Authorization' },
+  { key: 'photoId', label: 'Photo ID' }
+];
+function mmFixedDocTilesHtml(r){
+  const docs = (r && r.documents) || {};
+  const icons = {
+    up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M12 4l-4 4M12 4l4 4"/><path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+    ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+  };
+  let html = '';
+  MM_FIXED_DOCS.forEach(({ key, label }) => {
+    const d = docs[key];
+    if(!d || typeof d !== 'object') return;           // legacy true/false: nothing to show
+    const status = d.status || (d.uploaded ? 'Submitted' : 'Not Uploaded');
+    const naPending = status === 'Not Applicable';
+    const naAccepted = status === 'Approved' && d.notApplicable;
+    const rejected = status === 'Rejected';
+    const fromHere = !!d.reuploaded;                   // uploaded from this view
+    if(!(naPending || naAccepted || rejected || fromHere)) return;
+    if(key === 'photoId' && !(rejected || fromHere)) return;
+    const canUpload = rejected;
+    const cls = rejected ? 'rejected' : status === 'Approved' ? 'uploaded' : 'pending';
+    const icon = rejected ? icons.x : (naPending || naAccepted || d.uploaded) ? icons.ok : icons.up;
+    const statusText = naPending ? 'Marked not applicable \u2014 pending officer review (locked)'
+      : naAccepted ? 'Not applicable \u2014 accepted by the officer'
+      : rejected ? (d.notApplicableDeclined ? 'Rejected \u2014 please upload a document' : 'Rejected \u2014 please re-upload')
+      : status === 'Approved' ? 'Approved (locked)' : 'Uploaded \u2014 pending review (locked)';
+    html += `
+      <div class="mm-doc-item">
+        <div class="mm-doc-upload ${cls}" ${canUpload ? (key==='photoId' ? `onclick="atdIdScanPick('mmFixedFile_${key}', event)"` : `onclick="document.getElementById('mmFixedFile_${key}').click()"`) : 'style="cursor:default;"'}>
+          ${icon}
+        </div>
+        <div class="mm-doc-label">${poa_escapeHtml(label)} *</div>
+        <div class="mm-doc-status">${statusText}</div>
+        ${rejected && d.officerNote ? `<div class="mm-doc-rejection-note">"${poa_escapeHtml(d.officerNote)}"</div>` : ''}
+        ${canUpload ? `<input type="file" id="mmFixedFile_${key}" accept="image/*,.pdf" style="display:none;" onchange="mmFixedDocFileChosen('${key}', this)">` : ''}
+      </div>`;
+  });
+  return html;
+}
+
+async function mmFixedDocFileChosen(key, input){
+  if(!input.files || !input.files[0]) return;
+  const meta = MM_FIXED_DOCS.find(x => x.key === key);
+  if(!meta) return;
+  const file = input.files[0];
+  const confirmed = await window.atdConfirm(`Upload "${file.name}" for ${meta.label}?\n\nOnce submitted, you won't be able to select a different file unless an officer rejects it.`);
+  if(!confirmed){ input.value = ''; return; }
+  const fileData = await poa_readFileAsDataUrl(file);
+  if(!fileData){
+    input.value = '';
+    poa_showToast(`Could not upload "${file.name}" for ${meta.label} \u2014 the file may be too large or in an unsupported format. Please try a smaller file (under 3MB) and try again.`);
+    return;
+  }
+  const r = currentAppRecord;
+  if(!r.documents || typeof r.documents !== 'object') r.documents = {};
+  const prevDoc = r.documents[key];
+  const prevName = key === 'photoId' ? (r.applicant && r.applicant.photoIdFileName) : (r.venue && r.venue.ownershipFileName);
+  const wasRejected = !!(prevDoc && prevDoc.status === 'Rejected');
+  // With the real backend the file is stored server-side (under the same key
+  // the officer's viewer reads) and the record carries no file data; the
+  // local-storage fallback keeps the file inline on the record as before.
+  const viaServer = !!(window.ATDBackend && window.ATDBackend.isConfigured && window.ATDBackend.isConfigured() && window.ATDBackend.saveTrackedFixedDocument);
+  r.documents[key] = {
+    uploaded: true, fileName: file.name,
+    uploadedDate: new Date().toISOString().slice(0, 10),
+    status: 'Submitted', officerNote: '', reuploaded: true
+  };
+  if(!viaServer) r.documents[key].fileData = fileData;
+  if(key === 'photoId'){ r.applicant = r.applicant || {}; r.applicant.photoIdFileName = file.name; }
+  else { r.venue = r.venue || {}; r.venue.ownershipFileName = file.name; r.venue.ownershipNotApplicable = false; }
+  input.value = '';
+  let ok;
+  if(viaServer){
+    ok = await window.ATDBackend.saveTrackedFixedDocument(r.appNumber, r.trackingCode, key, file.name, fileData);
+    if(!ok) poa_showToast(`Could not save ${meta.label}. It was not sent to the officer \u2014 please try again.`);
+  } else {
+    ok = await mmPersist();
+  }
+  if(!ok){
+    // roll back so the tile doesn't claim an upload that wasn't saved
+    r.documents[key] = prevDoc;
+    if(key === 'photoId') r.applicant.photoIdFileName = prevName || '';
+    else r.venue.ownershipFileName = prevName || '';
+    renderMmDocuments();
+    return;
+  }
+  if(wasRejected && window.atdNotify && r.muniId != null){
+    window.atdNotify(r.muniId, 'review', 'document_reuploaded', `${meta.label} was uploaded for ${r.appNumber} after being rejected.`, r.appNumber);
+  }
+  renderMmDocuments();
+  mmUpdateDocsNavDot();
+  poa_showToast(`${meta.label} uploaded and submitted.`);
+}
+window.mmFixedDocFileChosen = mmFixedDocFileChosen;
+
 function renderMmDocuments(){
   const r = currentAppRecord;
   const heading = document.getElementById('mmDocsHeading');
@@ -39331,8 +39589,12 @@ function renderMmDocuments(){
   heading.innerHTML = `Required Documents <span style="color:var(--text-muted); font-weight:500;">for ${poa_escapeHtml(subject || 'your application')}</span>`;
 
   const list = r.regulatoryDocList || [];
+  // Photo ID / Proof of Ownership tiles appear here only when an officer
+  // needs something from the applicant (rejected), or to show the state of a
+  // "not applicable" answer / a document uploaded from here.
+  const fixedTilesHtml = mmFixedDocTilesHtml(r);
   if(!list.length){
-    grid.innerHTML = `<p class="col-desc">No additional regulatory documents are required for this application.</p>`;
+    grid.innerHTML = fixedTilesHtml || `<p class="col-desc">No additional regulatory documents are required for this application.</p>`;
     // Fix: this early return used to skip the JCF Required Documents
     // section entirely (see renderMmJcfDocuments() below) whenever the
     // municipality requires zero regulatory documents — a common case,
@@ -39342,7 +39604,7 @@ function renderMmDocuments(){
     return;
   }
 
-  grid.innerHTML = list.map((docName, i) => {
+  grid.innerHTML = fixedTilesHtml + list.map((docName, i) => {
     // "Police Approval (apply online)" is fulfilled by completing the online
     // JCF Noise Abatement application (linked via the POA application
     // number), not by uploading a file here — its status is driven by
@@ -47124,7 +47386,11 @@ function renderSubmissionColumn(a){
     const meta = MUNI_FIXED_DOC_META[key];
     const d = muni_fixedDoc(r, key);
     const fileName = meta.fileNameOf(r) || fileNameFallback;
-    const statusClass = { 'Not Uploaded': 'badge-gray', 'Submitted': 'badge-blue', 'Approved': 'badge-green', 'Rejected': 'badge-red' }[d.status] || 'badge-gray';
+    const statusClass = { 'Not Uploaded': 'badge-gray', 'Submitted': 'badge-blue', 'Approved': 'badge-green', 'Rejected': 'badge-red', 'Not Applicable': 'badge-amber' }[d.status] || 'badge-gray';
+    // Applicant ticked "not applicable" (manually entered venue): no file to
+    // view, but the officer must Accept or Reject that answer.
+    const naPending = d.status === 'Not Applicable';
+    const naAccepted = d.status === 'Approved' && d.notApplicable && !d.uploaded;
     // Manual entries have no applicant wizard to have uploaded this in the
     // first place — a Supervisor uploads it right here instead, from the
     // application's own detail page (see muni_uploadFixedDoc()). A normal
@@ -47132,7 +47398,7 @@ function renderSubmissionColumn(a){
     // documents can only ever have come from the applicant themself, so an
     // unset one just stays "Not yet uploaded" with a disabled View, exactly
     // as before this feature existed.
-    const canUploadManually = !d.uploaded && r.entrySource === 'manual' && hasPerm('review');
+    const canUploadManually = !d.uploaded && !naPending && !naAccepted && r.entrySource === 'manual' && hasPerm('review');
     const uploadCtl = canUploadManually ? `
           <input type="file" id="manualDocUpload_${key}" class="manual-doc-upload-input" onchange="muni_uploadFixedDoc('${key}', this)">
           <button class="btn btn-sm btn-primary" onclick="document.getElementById('manualDocUpload_${key}').click()">Upload</button>` : '';
@@ -47140,11 +47406,11 @@ function renderSubmissionColumn(a){
       <div class="doc-review-row">
         <div>
           <div class="cell-primary">${muni_escapeHtml(meta.label)}</div>
-          <div class="cell-sub">${d.uploaded ? muni_escapeHtml(fileName) : 'Not yet uploaded'}</div>
+          <div class="cell-sub">${d.uploaded ? muni_escapeHtml(fileName) : naPending ? 'Applicant declared this not applicable (manually entered venue)' : naAccepted ? 'Not applicable \u2014 accepted' : d.status === 'Rejected' && d.notApplicableDeclined ? 'Not-applicable answer rejected \u2014 waiting for the applicant to upload' : 'Not yet uploaded'}</div>
         </div>
         <div style="display:flex; align-items:center; gap:10px;">
           <span class="badge ${statusClass}">${atdH(d.status)}</span>
-          <button class="btn btn-sm" ${d.uploaded ? '' : 'disabled'} onclick="openFixedDocModal('${key}')">View</button>${uploadCtl}
+          <button class="btn btn-sm ${naPending ? 'btn-primary' : ''}" ${(d.uploaded || naPending || naAccepted) ? '' : 'disabled'} onclick="openFixedDocModal('${key}')">${naPending ? 'Review' : 'View'}</button>${uploadCtl}
         </div>
       </div>`;
   }
@@ -48595,7 +48861,8 @@ async function openFixedDocModal(key){
   const meta = MUNI_FIXED_DOC_META[key];
   if(!meta) return;
   const d = muni_fixedDoc(r, key);
-  if(!d.uploaded) return;
+  const naDoc = (d.status === 'Not Applicable') || (d.status === 'Approved' && d.notApplicable && !d.uploaded);
+  if(!d.uploaded && !naDoc) return;
 
   activeDocName = null;
   activeFixedDocKey = key;
@@ -48612,16 +48879,24 @@ async function openFixedDocModal(key){
 
   document.getElementById('docNoteGroup').classList.remove('hidden');
   document.getElementById('docModalTitle').textContent = meta.label;
-  document.getElementById('docModalSub').textContent = fileName || 'Uploaded file';
-  document.getElementById('docPreviewBox').innerHTML = `<div class="doc-preview-placeholder">${window.atdLoadingHtml('Loading preview…')}</div>`;
+  document.getElementById('docModalSub').textContent = naDoc ? 'Applicant declared this not applicable to the venue' : (fileName || 'Uploaded file');
+  document.getElementById('docPreviewBox').innerHTML = naDoc
+    ? `<div class="doc-preview-placeholder">The applicant ticked "not applicable" for the manually entered venue <strong>${muni_escapeHtml((r.venue && r.venue.name) || '')}</strong> and did not upload a file. Check the venue details before accepting. If you reject, the applicant must upload a document from the Upload Documents section of their Main Menu.</div>`
+    : `<div class="doc-preview-placeholder">${window.atdLoadingHtml('Loading preview…')}</div>`;
 
-  const statusClass = { 'Not Uploaded': 'badge-gray', 'Submitted': 'badge-blue', 'Approved': 'badge-green', 'Rejected': 'badge-red' }[d.status] || 'badge-gray';
-  document.getElementById('docStatusRow').innerHTML = `<span class="badge ${statusClass}">${atdH(d.status)}</span>` +
+  const statusClass = { 'Not Uploaded': 'badge-gray', 'Submitted': 'badge-blue', 'Approved': 'badge-green', 'Rejected': 'badge-red', 'Not Applicable': 'badge-amber' }[d.status] || 'badge-gray';
+  document.getElementById('docStatusRow').innerHTML = `<span class="badge ${statusClass}">${atdH(naDoc && d.status === 'Approved' ? 'Not applicable \u2014 accepted' : d.status)}</span>` +
     (d.status === 'Rejected' && d.officerNote ? `<div class="readback-row">Previous note: ${muni_escapeHtml(d.officerNote)}</div>` : '');
   document.getElementById('docNoteInput').value = d.officerNote || '';
+  document.getElementById('docNoteInput').placeholder = naDoc ? 'Add a note (required if you reject \u2014 the applicant will see it)' : 'Add a note about this document (visible to your team; shared with the applicant if rejected)';
 
   const actions = document.getElementById('docModalActions');
-  if(hasPerm('review')){
+  if(hasPerm('review') && naDoc){
+    actions.innerHTML = `
+      <button class="btn btn-success btn-sm" onclick="approveFixedDoc()">✔ Accept as not applicable</button>
+      <button class="btn btn-danger btn-sm" onclick="rejectFixedDoc()">✖ Reject &amp; require upload</button>
+      <button class="btn btn-sm" onclick="saveFixedDocNote()">Save note only</button>`;
+  } else if(hasPerm('review')){
     actions.innerHTML = `
       <button class="btn btn-success btn-sm" onclick="approveFixedDoc()">✔ Approve document</button>
       <button class="btn btn-danger btn-sm" onclick="rejectFixedDoc()">✖ Reject &amp; notify applicant</button>
@@ -48632,17 +48907,35 @@ async function openFixedDocModal(key){
 
   document.getElementById('docModal').classList.remove('hidden');
 
-  let fileData = null;
-  if(window.storage){
-    try{
-      const result = await window.storage.get(meta.storageKey(a), true);
-      if(result && result.value) fileData = JSON.parse(result.value).fileData || null;
-    } catch(err){ /* no separately-stored file data available for this application */ }
-  }
+  if(naDoc) return;   // nothing to load: no file was uploaded
+  const fileData = await muni_fixedDocFileData(a, key);
   // Bail out if the modal was closed or switched to a different document
   // while the fetch was in flight (mirrors openApplicantFileModal).
   if(document.getElementById('docModal').classList.contains('hidden')) return;
   renderApplicantFilePreview(meta.label, fileName, fileData);
+}
+
+// The file behind a fixed-slot document. Normally it lives under its own
+// storage key (applicationPhotoId:/applicationOwnership:<n>); a document the
+// applicant uploaded again from the Main Menu after a rejection (d.reuploaded)
+// lives on the application record itself, under documents.<key>.fileData.
+async function muni_fixedDocFileData(a, key){
+  const meta = MUNI_FIXED_DOC_META[key];
+  const d = muni_fixedDoc(a.raw, key);
+  if(!window.storage) return null;
+  try{
+    if(d.reuploaded){
+      const res = await window.storage.get(`application:${a.appNumber}`, true);
+      const rec = res && res.value ? JSON.parse(res.value) : null;
+      const fd = rec && rec.documents && rec.documents[key] && rec.documents[key].fileData;
+      if(typeof fd === 'string' && fd.indexOf('data:') === 0) return fd;
+      if(typeof d.fileData === 'string' && d.fileData.indexOf('data:') === 0) return d.fileData;
+      // otherwise the server stored it under the document's own storage key
+    }
+    const result = await window.storage.get(meta.storageKey(a), true);
+    if(result && result.value) return JSON.parse(result.value).fileData || null;
+  } catch(err){ /* no separately-stored file data available for this application */ }
+  return null;
 }
 
 async function updateFixedDocStatus(newStatus, toastMessage){
@@ -48658,7 +48951,19 @@ async function updateFixedDocStatus(newStatus, toastMessage){
 
   if(!r.documents) r.documents = {};
   const existing = muni_fixedDoc(r, key);
-  r.documents[key] = Object.assign({}, existing, { uploaded: true, status: newStatus, officerNote: note });
+  // A "not applicable" answer (no file behind it): Accept keeps it as a
+  // satisfied, accepted-not-applicable document; Reject turns it into a
+  // normal rejected requirement the applicant must upload.
+  const isNaDoc = !existing.uploaded && (existing.status === 'Not Applicable' || (existing.status === 'Approved' && existing.notApplicable));
+  if(isNaDoc){
+    r.documents[key] = Object.assign({}, existing, newStatus === 'Rejected'
+      ? { uploaded: false, status: 'Rejected', officerNote: note, notApplicable: false, notApplicableDeclined: true }
+      : newStatus === 'Approved'
+        ? { uploaded: false, status: 'Approved', officerNote: note, notApplicable: true }
+        : { officerNote: note });
+  } else {
+    r.documents[key] = Object.assign({}, existing, { uploaded: true, status: newStatus, officerNote: note });
+  }
 
   const computed = muni_computeRequiredDocumentsSubmitted(a);
   r.requiredDocumentsSubmitted = computed;
@@ -48688,12 +48993,16 @@ async function updateFixedDocStatus(newStatus, toastMessage){
         municipalityName: (a.raw && a.raw.municipalityName) || myMunicipalityName()
       });
       window.atdNotifyApplicant(applicantEmail, 'document_rejected',
-        `${meta.label} on your application ${a.appNumber} was rejected: "${note}". Please log in and re-upload.`, a.appNumber);
+        isNaDoc
+          ? `Your "not applicable" answer for ${meta.label} on application ${a.appNumber} was not accepted: "${note}". Please log in and upload the document from Upload Documents.`
+          : `${meta.label} on your application ${a.appNumber} was rejected: "${note}". Please log in and re-upload.`, a.appNumber);
     }
   }
 }
 async function approveFixedDoc(){
-  return updateFixedDocStatus('Approved', `${MUNI_FIXED_DOC_META[activeFixedDocKey].label} approved.`);
+  const cur = muni_fixedDoc((applications.find(x => x.id === activeAppId) || {}).raw, activeFixedDocKey);
+  const naNow = cur.status === 'Not Applicable';
+  return updateFixedDocStatus('Approved', naNow ? `${MUNI_FIXED_DOC_META[activeFixedDocKey].label}: not applicable accepted.` : `${MUNI_FIXED_DOC_META[activeFixedDocKey].label} approved.`);
 }
 async function rejectFixedDoc(){
   const note = document.getElementById('docNoteInput').value.trim();
@@ -49988,9 +50297,12 @@ async function muni_buildExportModel(a, progress){
     const meta = MUNI_FIXED_DOC_META[key];
     const d = muni_fixedDoc(r, key);
     const fileName = meta.fileNameOf(r);
-    docRows.push(T(meta.label, d.uploaded ? `${fileName || 'Uploaded file'} — ${d.status}${d.officerNote ? ' — Officer note: ' + d.officerNote : ''}` : 'Not uploaded', d.uploaded ? toneOfDoc(d.status) : undefined));
+    const naNow = !d.uploaded && (d.status === 'Not Applicable' || (d.status === 'Approved' && d.notApplicable));
+    docRows.push(T(meta.label, d.uploaded ? `${fileName || 'Uploaded file'} — ${d.status}${d.officerNote ? ' — Officer note: ' + d.officerNote : ''}`
+      : naNow ? (d.status === 'Approved' ? 'Not applicable — accepted' : 'Applicant declared not applicable — pending review') + (d.officerNote ? ' — Officer note: ' + d.officerNote : '')
+      : 'Not uploaded', d.uploaded ? toneOfDoc(d.status) : (naNow ? (d.status === 'Approved' ? 'good' : 'warn') : undefined)));
     if(d.uploaded){
-      const data = await muni_fetchStoredFile(meta.storageKey(a));
+      const data = d.reuploaded ? await muni_fixedDocFileData(a, key) : await muni_fetchStoredFile(meta.storageKey(a));
       addPoaAttachment(meta.label, fileName, d.status, data, { reason: data ? '' : 'file data could not be retrieved' });
     }
   }
@@ -61508,6 +61820,412 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const overlay = document.getElementById('atdSessionRestoreOverlay');
     if(overlay) overlay.style.display = 'none';
   }
+})();
+</script>
+
+<script>
+/* ===== Photo ID camera scan (phones only) =====
+   Opens the rear camera with an ID-card guide box, crops to the box so the
+   background is not saved, optionally adds the back of the ID, and hands the
+   result to the normal <input type="file"> as one JPEG (so every existing
+   upload / preview / review path keeps working unchanged). Desktop and
+   browsers without camera support keep the plain file picker. */
+(function(){
+  'use strict';
+  var RATIO = 1.586;            // ID-1 card (85.6 x 54 mm)
+  var MAX_W = 1600;             // saved width cap (px)
+  var st = null;                // active session state
+  var liveBroken = false;       // live camera refused on this device/browser -> use the phone's camera app + crop
+
+  function camOk(){
+    try{
+      return !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia &&
+        window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    }catch(e){ return false; }
+  }
+
+  (function css(){
+    var s = document.createElement('style');
+    s.textContent = [
+      '#atdIdScan{position:fixed;inset:0;z-index:100000;display:none;font-family:inherit;color:var(--text,#1a1d24)}',
+      '#atdIdScan.on{display:block}',
+      '#atdIdScan .ids-dim{position:absolute;inset:0;background:rgba(0,0,0,.5)}',
+      '#atdIdScan .ids-sheet{position:absolute;left:0;right:0;bottom:0;background:var(--panel,#fff);border-radius:18px 18px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -8px 24px rgba(0,0,0,.25)}',
+      '#atdIdScan .ids-grab{width:36px;height:4px;background:var(--border,#d4d7de);border-radius:9px;margin:0 auto 10px}',
+      '#atdIdScan .ids-h{font-size:15px;font-weight:700;margin:0 0 6px}',
+      '#atdIdScan .ids-opt{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:12px 10px;border-radius:10px;font:inherit;font-size:14px;font-weight:600;color:inherit;cursor:pointer}',
+      '#atdIdScan .ids-opt small{display:block;font-weight:400;font-size:11.5px;color:var(--text-muted,#6b7280)}',
+      '#atdIdScan .ids-opt.p{background:var(--info-bg,#eef1ff);color:var(--info-text,#3f4fdc)}',
+      '#atdIdScan .ids-opt.p small{color:inherit;opacity:.8}',
+      '#atdIdScan .ids-opt svg{width:22px;height:22px;flex:none}',
+      '#atdIdScan .ids-cancel{justify-content:center;color:var(--text-muted,#6b7280)}',
+      '#atdIdScan .ids-cam{position:absolute;inset:0;background:#000;color:#fff;overflow:hidden}',
+      '#atdIdScan video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}',
+      '#atdIdScan .ids-frame{position:absolute;border-radius:12px;box-shadow:0 0 0 100vmax rgba(0,0,0,.62);pointer-events:none}',
+      '#atdIdScan .ids-frame i{position:absolute;width:26px;height:26px;border:3px solid #fff}',
+      '#atdIdScan .ids-frame i:nth-child(1){left:-2px;top:-2px;border-right:0;border-bottom:0;border-radius:12px 0 0 0}',
+      '#atdIdScan .ids-frame i:nth-child(2){right:-2px;top:-2px;border-left:0;border-bottom:0;border-radius:0 12px 0 0}',
+      '#atdIdScan .ids-frame i:nth-child(3){left:-2px;bottom:-2px;border-right:0;border-top:0;border-radius:0 0 0 12px}',
+      '#atdIdScan .ids-frame i:nth-child(4){right:-2px;bottom:-2px;border-left:0;border-top:0;border-radius:0 0 12px 0}',
+      '#atdIdScan .ids-frame.ok i{border-color:#4ade80}',
+      '#atdIdScan .ids-top{position:absolute;left:0;right:0;top:calc(14px + env(safe-area-inset-top));display:flex;justify-content:center}',
+      '#atdIdScan .ids-pill{background:rgba(0,0,0,.6);padding:6px 12px;border-radius:99px;font-size:12.5px;font-weight:600}',
+      '#atdIdScan .ids-pill.ok{background:rgba(21,128,61,.88)}',
+      '#atdIdScan .ids-x{position:absolute;right:14px;top:calc(12px + env(safe-area-inset-top));width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.2);border:0;color:#fff;font-size:18px;cursor:pointer}',
+      '#atdIdScan .ids-hint{position:absolute;left:16px;right:16px;text-align:center;font-size:13.5px;font-weight:600;text-shadow:0 1px 3px #000;line-height:1.5}',
+      '#atdIdScan .ids-hint span{display:block;font-weight:400;font-size:12px}',
+      '#atdIdScan .ids-bar{position:absolute;left:0;right:0;bottom:calc(20px + env(safe-area-inset-bottom));display:flex;justify-content:space-around;align-items:center}',
+      '#atdIdScan .ids-ci{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.2);border:0;color:#fff;font-size:17px;cursor:pointer}',
+      '#atdIdScan .ids-ci[hidden]{visibility:hidden;display:block}',
+      '#atdIdScan .ids-shut{width:66px;height:66px;border-radius:50%;border:4px solid #fff;background:transparent;padding:0;display:grid;place-items:center;cursor:pointer}',
+      '#atdIdScan .ids-shut b{width:50px;height:50px;border-radius:50%;background:#fff;display:block}',
+      '#atdIdScan .ids-file{position:absolute;left:0;right:0;display:flex;justify-content:center}',
+      '#atdIdScan .ids-file button{background:rgba(0,0,0,.5);color:#fff;border:0;border-radius:99px;padding:7px 13px;font:inherit;font-size:12px;cursor:pointer}',
+      '#atdIdScan .ids-page{position:absolute;inset:0;background:var(--bg,#fff);display:flex;flex-direction:column}',
+      '#atdIdScan .ids-pagebar{padding:calc(12px + env(safe-area-inset-top)) 14px 12px;text-align:center;font-weight:700;font-size:14.5px;border-bottom:1px solid var(--border,#e2e5ea)}',
+      '#atdIdScan .ids-body{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:12px}',
+      '#atdIdScan .ids-body img{width:100%;border-radius:10px;border:1px solid var(--border,#e2e5ea);display:block}',
+      '#atdIdScan .ids-lab{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted,#6b7280);margin-bottom:4px}',
+      '#atdIdScan .ids-chip{align-self:flex-start;font-size:12px;font-weight:600;border-radius:99px;padding:4px 10px;background:var(--green-tint,#eafaf0);color:var(--green,#15803d)}',
+      '#atdIdScan .ids-note{font-size:12.5px;color:var(--text-muted,#6b7280);line-height:1.5}',
+      '#atdIdScan .ids-acts{padding:12px 14px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--border,#e2e5ea)}',
+      '#atdIdScan .ids-btn{width:100%;padding:13px;border-radius:10px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;border:1.5px solid var(--border,#e2e5ea);background:var(--panel,#fff);color:var(--text,#1a1d24)}',
+      '#atdIdScan .ids-btn.p{background:var(--blue,#4338ca);border-color:var(--blue,#4338ca);color:#fff}',
+      '#atdIdScan .ids-btn.t{border:0;background:none;color:var(--text-muted,#6b7280);padding:8px}',
+      '#atdIdScan .ids-err{margin:auto 18px;text-align:center;font-size:14px;line-height:1.5}',
+      '#atdIdScan .ids-diag{margin-top:10px;font-size:11px;color:var(--text-muted,#6b7280)}',
+      '#atdIdScan .ids-crop{touch-action:none;user-select:none;-webkit-user-select:none}',
+      '#atdIdScan .ids-cimg{position:absolute;left:0;top:0;max-width:none!important;transform-origin:0 0;-webkit-user-drag:none;pointer-events:none}',
+      '#atdIdScan .ids-zoom{position:absolute;left:24px;right:24px;bottom:calc(92px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;font-size:12px}',
+      '#atdIdScan .ids-zoom input{flex:1}',
+      '#atdIdScan .ids-acts2{position:absolute;left:14px;right:14px;bottom:calc(16px + env(safe-area-inset-bottom));display:flex;gap:10px}',
+      '#atdIdScan .ids-acts2 .ids-btn{flex:1}'
+    ].join('\n');
+    document.head.appendChild(s);
+  })();
+
+  function root(){
+    var el = document.getElementById('atdIdScan');
+    if(!el){ el = document.createElement('div'); el.id = 'atdIdScan'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true'); document.body.appendChild(el); }
+    return el;
+  }
+  function stopStream(){
+    if(st && st.stream){ try{ st.stream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} st.stream = null; }
+    if(st && st.timer){ clearInterval(st.timer); st.timer = null; }
+  }
+  function close(){
+    stopStream(); dropCrop();
+    if(st && st.nat){ try{ st.nat.remove(); }catch(e){} }
+    var el = document.getElementById('atdIdScan');
+    if(el){ el.className = ''; el.innerHTML = ''; }
+    window.removeEventListener('resize', layoutFrame);
+    st = null;
+  }
+  function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+
+  // ---- 1. choice sheet ----
+  function showSheet(){
+    var el = root(); el.className = 'on';
+    el.innerHTML =
+      '<div class="ids-dim" data-a="cancel"></div>' +
+      '<div class="ids-sheet"><div class="ids-grab"></div>' +
+      '<p class="ids-h">Add your Photo ID</p>' +
+      '<button type="button" class="ids-opt p" data-a="scan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg><span>Scan with camera<small>Fits the ID to a guide box — recommended</small></span></button>' +
+      '<button type="button" class="ids-opt" data-a="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg><span>Choose from gallery or files<small>Photo or PDF</small></span></button>' +
+      '<button type="button" class="ids-opt ids-cancel" data-a="cancel">Cancel</button></div>';
+  }
+
+  // ---- 2. camera ----
+  function showCamera(){
+    var el = root(); el.className = 'on';
+    var side = st.front ? 'back' : 'front';
+    el.innerHTML =
+      '<div class="ids-cam"><video playsinline muted autoplay></video>' +
+      '<div class="ids-frame"><i></i><i></i><i></i><i></i></div>' +
+      '<div class="ids-top"><span class="ids-pill" id="idsPill">Scan Photo ID · ' + side + '</span></div>' +
+      '<button type="button" class="ids-x" data-a="cancel" aria-label="Close">✕</button>' +
+      '<div class="ids-hint"><b>' + (st.front ? 'Flip your ID and place the back in the box' : 'Place your ID inside the box') + '</b><span>Fill the frame · avoid glare · keep it flat</span></div>' +
+      '<div class="ids-file"><button type="button" data-a="file">Can’t scan? Choose a file instead</button></div>' +
+      '<div class="ids-bar"><button type="button" class="ids-ci" id="idsTorch" data-a="torch" aria-label="Flash" hidden>⚡</button>' +
+      '<button type="button" class="ids-shut" data-a="shoot" aria-label="Take photo"><b></b></button>' +
+      '<button type="button" class="ids-ci" data-a="flip" aria-label="Switch camera">⟲</button></div></div>';
+    st.video = el.querySelector('video');
+    layoutFrame();
+    window.addEventListener('resize', layoutFrame);
+    startStream();
+  }
+  function layoutFrame(){
+    var el = document.getElementById('atdIdScan'); if(!el) return;
+    var fr = el.querySelector('.ids-frame'); if(!fr) return;
+    var W = window.innerWidth, H = window.innerHeight;
+    var w = Math.min(W * 0.88, (H * 0.5) * RATIO), h = w / RATIO;
+    var top = Math.max(70, (H - h) * 0.42);
+    fr.style.width = w + 'px'; fr.style.height = h + 'px';
+    fr.style.left = ((W - w) / 2) + 'px'; fr.style.top = top + 'px';
+    var hint = el.querySelector('.ids-hint'); if(hint) hint.style.top = (top + h + 18) + 'px';
+    var f = el.querySelector('.ids-file'); if(f) f.style.bottom = 'calc(110px + env(safe-area-inset-bottom))';
+  }
+  function startStream(){
+    stopStream();
+    var facing = st.facing || 'environment';
+    var gum = function(v){ return navigator.mediaDevices.getUserMedia({ audio:false, video:v }); };
+    gum({ facingMode:{ ideal:facing }, width:{ ideal:1920 }, height:{ ideal:1080 } })
+      .catch(function(err){
+        // Odd constraint / busy-camera cases: retry once with the simplest request.
+        if(err && (err.name === 'OverconstrainedError' || err.name === 'NotReadableError' || err.name === 'AbortError' || err.name === 'TypeError')) return gum(true);
+        throw err;
+      })
+      .then(function(stream){
+        if(!st){ stream.getTracks().forEach(function(t){ t.stop(); }); return; }
+        st.stream = stream; st.video.srcObject = stream;
+        var p = st.video.play(); if(p && p.catch) p.catch(function(){});
+        try{
+          var tr = stream.getVideoTracks()[0], caps = tr.getCapabilities ? tr.getCapabilities() : {};
+          var tb = document.getElementById('idsTorch'); if(tb) tb.hidden = !(caps && caps.torch);
+          st.torch = false;
+        }catch(e){}
+        st.timer = setInterval(sharpCheck, 450);
+      })
+      .catch(function(err){ showError(err); });
+  }
+  function showError(err){
+    var el = root(); el.className = 'on';
+    var name = (err && err.name) ? err.name : 'Error';
+    var denied = name === 'NotAllowedError' || name === 'SecurityError';
+    liveBroken = true;
+    el.innerHTML = '<div class="ids-page"><div class="ids-pagebar">Live camera unavailable</div>' +
+      '<div class="ids-err">' + (denied ? 'This browser did not allow the live camera view here.' : 'We couldn\u2019t start the live camera view.') +
+      '<br>You can still take the photo with your phone\u2019s camera \u2014 you\u2019ll fit the ID to the box afterwards.' +
+      '<div class="ids-diag">Details: ' + esc(name) + '</div></div>' +
+      '<div class="ids-acts"><button type="button" class="ids-btn p" data-a="native">Take photo with phone camera</button>' +
+      '<button type="button" class="ids-btn" data-a="file">Choose a file</button><button type="button" class="ids-btn t" data-a="cancel">Cancel</button></div></div>';
+    stopStream();
+  }
+  // ---- fallback: phone camera app + fit-to-box crop ----
+  function native(){
+    if(!st) return;
+    var inp = st.nat;
+    if(!inp){
+      inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+      inp.setAttribute('capture', 'environment'); inp.style.display = 'none';
+      document.body.appendChild(inp); st.nat = inp;
+      inp.addEventListener('change', function(){
+        var f = inp.files && inp.files[0]; if(!f || !st) return;
+        var url = URL.createObjectURL(f), im = new Image();
+        im.onload = function(){ if(st) showCropper(im, url); };
+        im.onerror = function(){ URL.revokeObjectURL(url); if(st) showError({ name:'ImageLoadError' }); };
+        im.src = url;
+      });
+    }
+    inp.value = '';
+    inp.click();
+  }
+  function dropCrop(){ if(st && st.crop){ try{ URL.revokeObjectURL(st.crop.url); }catch(e){} st.crop = null; } }
+  function showCropper(img, url){
+    dropCrop();
+    var el = root(); el.className = 'on';
+    var c = st.crop = { img:img, url:url, nw:img.naturalWidth, nh:img.naturalHeight, ptrs:{} };
+    var side = st.front ? 'back' : 'front';
+    el.innerHTML =
+      '<div class="ids-cam ids-crop"><img class="ids-cimg" alt="" draggable="false" src="' + url + '" style="width:' + c.nw + 'px;height:' + c.nh + 'px">' +
+      '<div class="ids-frame"><i></i><i></i><i></i><i></i></div>' +
+      '<div class="ids-top"><span class="ids-pill">Fit your ID in the box \u00b7 ' + side + '</span></div>' +
+      '<button type="button" class="ids-x" data-a="cancel" aria-label="Close">\u2715</button>' +
+      '<div class="ids-hint"><b>Drag and pinch so the ID fills the box</b><span>Only the area inside the box is saved</span></div>' +
+      '<div class="ids-zoom"><span>\u2212</span><input type="range" id="idsZoom" min="0" max="100" value="0" aria-label="Zoom"><span>+</span></div>' +
+      '<div class="ids-acts2"><button type="button" class="ids-btn" data-a="native">Retake</button><button type="button" class="ids-btn p" data-a="cropuse">Use this crop</button></div></div>';
+    layoutFrame();
+    var stage = el.querySelector('.ids-crop'), imgEl = el.querySelector('.ids-cimg'), slider = el.querySelector('#idsZoom');
+    function box(){ return el.querySelector('.ids-frame').getBoundingClientRect(); }
+    function clamp(){
+      var b = box();
+      c.smin = Math.max(b.width / c.nw, b.height / c.nh); c.smax = c.smin * 6;
+      c.s = Math.min(c.smax, Math.max(c.smin, c.s));
+      c.tx = Math.min(b.left, Math.max(b.right - c.nw * c.s, c.tx));
+      c.ty = Math.min(b.top, Math.max(b.bottom - c.nh * c.s, c.ty));
+    }
+    function apply(){
+      clamp();
+      imgEl.style.transform = 'translate(' + c.tx + 'px,' + c.ty + 'px) scale(' + c.s + ')';
+      slider.value = Math.round(100 * (c.s - c.smin) / ((c.smax - c.smin) || 1));
+    }
+    c.apply = apply;
+    (function init(){
+      var b = box();
+      c.smin = Math.max(b.width / c.nw, b.height / c.nh);
+      c.s = Math.max(c.smin, Math.min(window.innerWidth / c.nw, window.innerHeight * 0.6 / c.nh));
+      c.tx = b.left + b.width / 2 - c.nw * c.s / 2; c.ty = b.top + b.height / 2 - c.nh * c.s / 2;
+      apply();
+    })();
+    function zoomAbout(ns, mx, my){
+      var k = ns / c.s; c.tx = mx - (mx - c.tx) * k; c.ty = my - (my - c.ty) * k; c.s = ns; apply();
+    }
+    slider.addEventListener('input', function(){
+      var b = box(); clamp();
+      zoomAbout(c.smin + (slider.value / 100) * (c.smax - c.smin), b.left + b.width / 2, b.top + b.height / 2);
+    });
+    stage.addEventListener('pointerdown', function(e){
+      if(e.target.closest('button,input')) return;
+      c.ptrs[e.pointerId] = { x:e.clientX, y:e.clientY }; try{ stage.setPointerCapture(e.pointerId); }catch(x){}
+    });
+    stage.addEventListener('pointermove', function(e){
+      var p = c.ptrs[e.pointerId]; if(!p) return;
+      var ids = Object.keys(c.ptrs);
+      if(ids.length === 1){
+        c.tx += e.clientX - p.x; c.ty += e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; apply();
+      } else if(ids.length >= 2){
+        var a = c.ptrs[ids[0]], b2 = c.ptrs[ids[1]];
+        var d0 = Math.hypot(a.x - b2.x, a.y - b2.y), mx0 = (a.x + b2.x) / 2, my0 = (a.y + b2.y) / 2;
+        p.x = e.clientX; p.y = e.clientY;
+        var d1 = Math.hypot(a.x - b2.x, a.y - b2.y), mx1 = (a.x + b2.x) / 2, my1 = (a.y + b2.y) / 2;
+        if(d0 > 0){
+          var ns = Math.min(c.smax, Math.max(c.smin, c.s * (d1 / d0))), k = ns / c.s;
+          c.tx = mx1 - (mx0 - c.tx) * k; c.ty = my1 - (my0 - c.ty) * k; c.s = ns; apply();
+        }
+      }
+    });
+    function up(e){ delete c.ptrs[e.pointerId]; }
+    stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+  }
+  function cropUse(){
+    var c = st && st.crop; if(!c) return;
+    var b = document.querySelector('#atdIdScan .ids-frame').getBoundingClientRect();
+    var sx = (b.left - c.tx) / c.s, sy = (b.top - c.ty) / c.s, sw = b.width / c.s, sh = b.height / c.s;
+    var w = Math.min(MAX_W, Math.round(sw)), h = Math.round(w * sh / sw);
+    var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(c.img, sx, sy, sw, sh, 0, 0, w, h);
+    dropCrop(); commit(cv);
+  }
+  function commit(cv){ if(st.front){ st.back = cv; } else { st.front = cv; } showReview(); }
+  function acquire(){ if(liveBroken) native(); else showCamera(); }
+  // Lightweight "is there something sharp in the box" hint (not a gate).
+  function sharpCheck(){
+    try{
+      if(!st || !st.video || !st.video.videoWidth) return;
+      var el = document.getElementById('atdIdScan'), fr = el.querySelector('.ids-frame'); if(!fr) return;
+      var r = cropRect(); var c = st.probe || (st.probe = document.createElement('canvas'));
+      c.width = 64; c.height = Math.round(64 / RATIO);
+      var x = c.getContext('2d', { willReadFrequently:true });
+      x.drawImage(st.video, r.sx, r.sy, r.sw, r.sh, 0, 0, c.width, c.height);
+      var d = x.getImageData(0, 0, c.width, c.height).data, n = c.width * c.height, lum = new Array(n), i;
+      for(i = 0; i < n; i++) lum[i] = d[i*4] * .3 + d[i*4+1] * .59 + d[i*4+2] * .11;
+      var edge = 0, cnt = 0, y, xx;
+      for(y = 1; y < c.height - 1; y++) for(xx = 1; xx < c.width - 1; xx++){
+        var k = y * c.width + xx;
+        edge += Math.abs(lum[k+1] - lum[k-1]) + Math.abs(lum[k + c.width] - lum[k - c.width]); cnt++;
+      }
+      var ok = (edge / cnt) > 14;
+      fr.classList.toggle('ok', ok);
+      var pill = document.getElementById('idsPill');
+      if(pill){ pill.classList.toggle('ok', ok); pill.textContent = ok ? '✔ Looks sharp — tap the shutter' : 'Scan Photo ID · ' + (st.front ? 'back' : 'front'); }
+    }catch(e){}
+  }
+  // Box rectangle expressed in source-video pixels (video is object-fit:cover).
+  function cropRect(){
+    var v = st.video, vr = v.getBoundingClientRect();
+    var fr = document.querySelector('#atdIdScan .ids-frame').getBoundingClientRect();
+    var vw = v.videoWidth, vh = v.videoHeight;
+    var sc = Math.max(vr.width / vw, vr.height / vh);
+    var ox = (vw * sc - vr.width) / 2, oy = (vh * sc - vr.height) / 2;
+    var pad = 0.015; // tiny outward margin so edges of the card are not clipped
+    var px = fr.width * pad, py = fr.height * pad;
+    var sx = (fr.left - vr.left - px + ox) / sc, sy = (fr.top - vr.top - py + oy) / sc;
+    var sw = (fr.width + px * 2) / sc, sh = (fr.height + py * 2) / sc;
+    sx = Math.max(0, sx); sy = Math.max(0, sy);
+    sw = Math.min(vw - sx, sw); sh = Math.min(vh - sy, sh);
+    return { sx:sx, sy:sy, sw:sw, sh:sh };
+  }
+  function shoot(){
+    if(!st || !st.video || !st.video.videoWidth) return;
+    var r = cropRect(), w = Math.min(MAX_W, Math.round(r.sw)), h = Math.round(w * r.sh / r.sw);
+    var c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').drawImage(st.video, r.sx, r.sy, r.sw, r.sh, 0, 0, w, h);
+    stopStream();
+    commit(c);
+  }
+
+  // ---- 3. review ----
+  function showReview(){
+    var el = root(); el.className = 'on';
+    var hasBack = !!st.back, body, acts, title;
+    if(hasBack){
+      title = 'Check your photo';
+      body = '<div><div class="ids-lab">Front</div><img alt="Front of ID" src="' + st.front.toDataURL('image/jpeg', .8) + '"></div>' +
+             '<div><div class="ids-lab">Back</div><img alt="Back of ID" src="' + st.back.toDataURL('image/jpeg', .8) + '"></div>' +
+             '<span class="ids-chip">✔ Front and back · saved as one file</span>' +
+             '<div class="ids-note">The officer sees both sides together as a single Photo ID.</div>';
+      acts = '<button type="button" class="ids-btn p" data-a="use">Use this photo</button><button type="button" class="ids-btn" data-a="retakeBack">Retake back</button>';
+    } else {
+      title = 'Check your photo · Front';
+      body = '<img alt="Front of ID" src="' + st.front.toDataURL('image/jpeg', .8) + '">' +
+             '<span class="ids-chip">✔ Front captured · cropped to the box</span>' +
+             '<div class="ids-note">Make sure the name and photo are sharp and nothing is cut off. Only the area inside the box is saved — the background is discarded.<br><br>Does your ID have information on the back? You can add it now. It is optional.</div>';
+      acts = '<button type="button" class="ids-btn p" data-a="addBack">Add back of ID</button><button type="button" class="ids-btn" data-a="use">Use front only</button><button type="button" class="ids-btn t" data-a="retakeFront">Retake front</button>';
+    }
+    el.innerHTML = '<div class="ids-page"><div class="ids-pagebar">' + title + '</div><div class="ids-body">' + body + '</div><div class="ids-acts">' + acts + '</div></div>';
+  }
+
+  // ---- 4. finish: one JPEG into the original <input type=file> ----
+  function finish(){
+    var out = st.front, input = st.input;
+    if(st.back){
+      var gap = 24, W = Math.max(st.front.width, st.back.width);
+      out = document.createElement('canvas'); out.width = W; out.height = st.front.height + gap + st.back.height;
+      var x = out.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, out.width, out.height);
+      x.drawImage(st.front, (W - st.front.width) / 2, 0);
+      x.drawImage(st.back, (W - st.back.width) / 2, st.front.height + gap);
+    }
+    out.toBlob(function(blob){
+      if(!blob){ showError({ name:'Error' }); return; }
+      var file = new File([blob], 'photo_id.jpg', { type:'image/jpeg', lastModified:Date.now() });
+      try{
+        var dt = new DataTransfer(); dt.items.add(file); input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles:true }));
+      }catch(e){ console.warn('[idScan] could not hand file to input', e); }
+      close();
+    }, 'image/jpeg', 0.9);
+  }
+
+  function pickFile(){
+    var input = st && st.input; close();
+    if(input){ st = { _guard:true }; input.click(); setTimeout(function(){ st = null; }, 600); }
+  }
+
+  document.addEventListener('click', function(ev){
+    var b = ev.target.closest && ev.target.closest('#atdIdScan [data-a]'); if(!b || !st) return;
+    var a = b.getAttribute('data-a');
+    if(a === 'cancel') return close();
+    if(a === 'file') return pickFile();
+    if(a === 'scan'){ st.front = null; st.back = null; return acquire(); }
+    if(a === 'native') return native();
+    if(a === 'cropuse') return cropUse();
+    if(a === 'shoot') return shoot();
+    if(a === 'use') return finish();
+    if(a === 'addBack') return acquire();
+    if(a === 'retakeFront'){ st.front = null; st.back = null; return acquire(); }
+    if(a === 'retakeBack'){ st.back = null; return acquire(); }
+    if(a === 'flip'){ st.facing = (st.facing === 'user') ? 'environment' : 'user'; return startStream(); }
+    if(a === 'torch'){
+      try{
+        var tr = st.stream.getVideoTracks()[0]; st.torch = !st.torch;
+        tr.applyConstraints({ advanced:[{ torch:st.torch }] });
+      }catch(e){}
+    }
+  });
+
+  // The camera screen labels the side from st.front/st.back; keep that simple:
+  // while adding a back, st.front exists and st.back doesn't, so "back" is shown.
+
+  window.atdIdScanPick = function(inputId, ev){
+    var input = document.getElementById(inputId); if(!input) return;
+    // A click that bubbles up from the <input> itself (after we call input.click()) must not reopen the sheet.
+    if(ev && ev.target && ev.target.tagName === 'INPUT') return;
+    if(st) return;
+    if(!camOk()){ input.click(); return; }
+    st = { input:input, facing:'environment' };
+    showSheet();
+  };
+  window.atdIdScanSupported = camOk;
 })();
 </script>
 
