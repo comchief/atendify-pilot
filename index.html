@@ -4921,6 +4921,28 @@
       }
       out.regulatoryDocuments = regOut;
     }
+    // Photo ID / Proof of Ownership uploaded again from the Main Menu after an
+    // officer rejected the original: stored inline under the application's own
+    // documents.<key>.fileData (the original files live under their own
+    // applicationPhotoId:/applicationOwnership: keys, which an applicant can't
+    // overwrite), offloaded the same way as regulatoryDocuments above.
+    if (client && out.documents && typeof out.documents === 'object') {
+      var fixOut = Object.assign({}, out.documents);
+      var fixKeys = Object.keys(fixOut);
+      for (var fx = 0; fx < fixKeys.length; fx++) {
+        var fixDoc = fixOut[fixKeys[fx]];
+        if (fixDoc && typeof fixDoc === 'object' && typeof fixDoc.fileData === 'string' && fixDoc.fileData.indexOf('data:') === 0 && fixDoc.fileData.length > OFFLOAD_THRESHOLD_BYTES) {
+          var fixField = 'documents__' + fixKeys[fx].replace(/[^a-zA-Z0-9]+/g, '_');
+          var fixPath = await storagePath(key, fixField);
+          var fixBlob = dataUrlToBlob(fixDoc.fileData);
+          var fixUp = await client.storage.from(BUCKET).upload(fixPath, fixBlob, { upsert: true, contentType: fixBlob.type });
+          if (!fixUp.error) {
+            fixOut[fixKeys[fx]] = Object.assign({}, fixDoc, { fileData: { __storageRef: fixPath, __mime: fixBlob.type } });
+          }
+        }
+      }
+      out.documents = fixOut;
+    }
     // JCF Required Documents (JAMMS/JCAP Approval — see renderMmJcfDocuments()
     // in atendify.html) follow the exact same embed-fileData-inline shape as
     // regulatoryDocuments above, just under their own top-level field so a
@@ -9850,6 +9872,22 @@
               <div class="upload-sub" id="ownershipLabel">Click to upload document</div>
             </div>
             <input type="file" id="fileOwnership" onchange="fileChosen(this,'ownershipLabel')">
+          </div>
+
+          <!-- "Not applicable" is offered only for a venue the applicant types
+               in (never a registered one): shown/hidden by poa_syncOwnershipNA().
+               An officer reviews the answer and can reject it, which asks the
+               applicant to upload the document from the Main Menu. -->
+          <div id="ownershipNAWrap" class="hidden" style="margin:12px 0 4px;">
+            <label id="ownershipNALabel" style="display:flex; align-items:flex-start; gap:10px; padding:12px 14px; border:1px solid var(--border,#d8dde6); border-radius:10px; cursor:pointer; font-size:14px;">
+              <input type="checkbox" id="poa_ownershipNA" style="margin-top:3px;" onchange="poa_ownershipNAChanged()">
+              <span><strong>Proof of ownership/authorization is not applicable to this venue</strong><br>
+              <span style="color:var(--text-muted); font-size:13px;">Tick this if you don't have, or don't need, a document showing you own the venue or may use it. A municipal officer will review your answer and may ask you to upload a document later.</span></span>
+            </label>
+            <div id="ownershipNANote" class="hidden" style="display:flex; gap:8px; align-items:center; margin-top:10px; font-size:13px; color:#8a5a00;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+              <span>Marked not applicable &mdash; no upload needed now. It will be pending officer review after you submit.</span>
+            </div>
           </div>
 
           <div class="divider"></div>
@@ -33219,6 +33257,8 @@ function poa_resetWizard(){
   const vSel = document.getElementById('venueSearch');
   if(vSel){ Array.from(vSel.options).forEach(o => { if(o.value !== '') o.remove(); }); vSel.selectedIndex = 0; }
   const vManual = document.getElementById('manualVenueFields'); if(vManual) vManual.classList.add('hidden');
+  const naBox = document.getElementById('poa_ownershipNA'); if(naBox) naBox.checked = false;
+  if(typeof poa_syncOwnershipNA === 'function') poa_syncOwnershipNA();
   const vStatus = document.getElementById('venueSaveStatus'); if(vStatus) vStatus.textContent = '';
   const revMuni = document.getElementById('revMuni'); if(revMuni) revMuni.textContent = '—';
   flow.querySelectorAll('img[id$="PreviewImg"]').forEach(img => { img.removeAttribute('src'); });
@@ -33562,6 +33602,9 @@ function poa_findMissingRequiredField(stepNum, cfg){
   const checks = POA_FIELD_CHECKS[stepNum] || [];
   for(const f of checks){
     if(!cfg.poa[f.key]) continue; // not marked required by the admin
+    // Proof of ownership: ticking "not applicable" (manually entered venues
+    // only) satisfies the requirement; an officer reviews that answer later.
+    if(f.key === 'fileOwnership' && poa_ownershipNAOn()) continue;
     // Every file upload (Photo ID, Company Logo, Event Flier, Proof of
     // Ownership) is a real <input type="file"> that is ALWAYS display:none
     // by design — the visible control is the styled ".upload-row" div
@@ -33775,7 +33818,7 @@ function poa_goStep(n){
   document.getElementById('poa_progressFill').style.width = (displayNum/effSteps.length*100)+'%';
   currentStep = n;
   if(n === 3){ loadMunicipalityAdItems(); loadMunicipalityAdLocations(); }
-  if(n === 4){ loadMunicipalityVenues().then(poa_mdReapplyDay1Venue).catch(()=>{}).then(poa_updateVenueRequiredNotice); }
+  if(n === 4){ loadMunicipalityVenues().then(poa_mdReapplyDay1Venue).catch(()=>{}).then(poa_updateVenueRequiredNotice).then(poa_syncOwnershipNA); poa_syncOwnershipNA(); }
   if(n === 2 && poa_mdActive()){ poa_mdRender(); updateRequiredDocs(); }
   if(n === 5) renderCosts();
   window.scrollTo({top:0, behavior:'smooth'});
@@ -34827,6 +34870,64 @@ function toggleManualVenue(){
   document.getElementById('manualVenueFields').classList.toggle('hidden');
 }
 
+// ==================== Proof of Ownership: "not applicable" ====================
+// Offered only when the venue is manually entered (typed in, or one the
+// applicant saved from the manual form) — never for a registered venue from
+// the database, and never on the Annual path (which doesn't collect this
+// document at all). Ticking it stands in for the upload; the application is
+// filed with documents.ownership = { status: 'Not Applicable', ... } and a
+// municipal officer then Accepts it, or Rejects it (which asks the applicant
+// to upload the document from the Main Menu's Upload Documents section).
+function poa_ownershipNAEligible(){
+  if(document.querySelector('input[name="licenseType"]:checked')?.value === 'Annual') return false;
+  const vs = document.getElementById('venueSearch');
+  if(vs && String(vs.value).indexOf('db-') === 0) return false;
+  const manualOpen = !document.getElementById('manualVenueFields').classList.contains('hidden');
+  return manualOpen || !!poa_val('poa_venueName');
+}
+// True only when the box is ticked AND still applicable — so a tick left over
+// from before the applicant switched to a registered venue is simply ignored.
+function poa_ownershipNAOn(){
+  const cb = document.getElementById('poa_ownershipNA');
+  return !!(cb && cb.checked && poa_ownershipNAEligible());
+}
+function poa_syncOwnershipNA(){
+  const wrap = document.getElementById('ownershipNAWrap');
+  const row = document.querySelector('#ownershipDocsSection .upload-row');
+  if(!wrap || !row) return;
+  wrap.classList.toggle('hidden', !poa_ownershipNAEligible());
+  const on = poa_ownershipNAOn();
+  const lbl = document.getElementById('ownershipNALabel');
+  if(lbl) lbl.style.background = on ? '#fff8e6' : '';
+  document.getElementById('ownershipNANote').classList.toggle('hidden', !on);
+  row.style.opacity = on ? '.45' : '';
+  row.style.pointerEvents = on ? 'none' : '';
+  const sub = document.getElementById('ownershipLabel');
+  const input = document.getElementById('fileOwnership');
+  if(sub && !(input && input.files && input.files[0])){
+    sub.textContent = on ? 'Not needed \u2014 marked not applicable' : 'Click to upload document';
+  }
+}
+async function poa_ownershipNAChanged(){
+  const cb = document.getElementById('poa_ownershipNA');
+  const input = document.getElementById('fileOwnership');
+  if(cb.checked && input && input.files && input.files[0]){
+    const ok = await window.atdConfirm(`You've already chosen "${input.files[0].name}". Marking this not applicable will remove that file. Continue?`);
+    if(!ok){ cb.checked = false; poa_syncOwnershipNA(); return; }
+    input.value = '';
+    document.getElementById('ownershipLabel').textContent = 'Click to upload document';
+  }
+  poa_syncOwnershipNA();
+}
+window.poa_ownershipNAChanged = poa_ownershipNAChanged;
+(function(){
+  const mf = document.getElementById('manualVenueFields');
+  if(mf && window.MutationObserver) new MutationObserver(poa_syncOwnershipNA).observe(mf, { attributes: true, attributeFilter: ['class'] });
+  const vs = document.getElementById('venueSearch'); if(vs) vs.addEventListener('change', poa_syncOwnershipNA);
+  const vn = document.getElementById('poa_venueName'); if(vn) vn.addEventListener('input', poa_syncOwnershipNA);
+  document.querySelectorAll('input[name="licenseType"]').forEach(r => r.addEventListener('change', poa_syncOwnershipNA));
+})();
+
 let savedVenues = [];
 let dbVenues = [];
 
@@ -35786,7 +35887,9 @@ async function poa_goReview(){
     uploadsHtml += poa_uploadRowHtml('Business Registration Document', 'bizReg', fileHasValue('fileBizReg') || !!poa_profileAutofillBizRegData);
   } else {
     uploadsHtml += poa_uploadRowHtml('Event Flier', 'flier', fileHasValue('fileFlier'));
-    uploadsHtml += poa_uploadRowHtml('Proof of Ownership/Authorization', 'ownership', fileHasValue('fileOwnership'));
+    uploadsHtml += poa_ownershipNAOn()
+      ? rowHtml(['Proof of Ownership/Authorization', 'Marked not applicable \u2014 pending officer review'])
+      : poa_uploadRowHtml('Proof of Ownership/Authorization', 'ownership', fileHasValue('fileOwnership'));
   }
   document.getElementById('poa_revUploads').innerHTML = uploadsHtml;
 
@@ -35998,7 +36101,13 @@ async function buildApplicationRecord(appNumber){
     // poa_profileAutofillBizRegData in poa_applyProfileAutofill().
     flier: licType === 'Special' ? fileHasValue('fileFlier') : null,
     bizRegistration: licType === 'Annual' ? (fileHasValue('fileBizReg') || !!poa_profileAutofillBizRegData) : null,
-    ownership: licType === 'Annual' ? null : fileHasValue('fileOwnership')
+    // Not Applicable (manually entered venue only): no file; an officer
+    // Accepts it (status becomes Approved, notApplicable stays true) or
+    // Rejects it (the applicant then uploads from the Main Menu).
+    ownership: licType === 'Annual' ? null
+      : (poa_ownershipNAOn()
+          ? { uploaded: false, status: 'Not Applicable', notApplicable: true, officerNote: '', declaredDate: new Date().toISOString().slice(0, 10) }
+          : fileHasValue('fileOwnership'))
   };
 
   // Capture the Photo ID itself (not just whether one was uploaded) so it can
@@ -36078,7 +36187,7 @@ async function buildApplicationRecord(appNumber){
   {
     const ownershipInput = document.getElementById('fileOwnership');
     const ownershipFile = ownershipInput && ownershipInput.files && ownershipInput.files[0];
-    if(ownershipFile){
+    if(ownershipFile && !poa_ownershipNAOn()){
       ownershipFileName = ownershipFile.name;
       ownershipFileData = await poa_readFileAsDataUrl(ownershipFile);
     }
@@ -36271,7 +36380,8 @@ async function buildApplicationRecord(appNumber){
         ownerName: dbVenue ? (dbVenue.ownerName || '') : '',
         ownerAddress: dbVenue ? (dbVenue.ownerAddress || '') : '',
         ownerPhone: dbVenue ? (dbVenue.ownerPhone || '') : '',
-        ownershipFileName
+        ownershipFileName,
+        ownershipNotApplicable: poa_ownershipNAOn()
       };
     })(),
     costs: {
@@ -37226,7 +37336,9 @@ function mmUpdateDocsNavDot(){
   const dot = document.getElementById('mmDocsNavDot');
   if(!dot || !currentAppRecord) return;
   const docs = currentAppRecord.regulatoryDocuments || {};
-  const anyRejected = Object.keys(docs).some(name => docs[name] && docs[name].status === 'Rejected');
+  const fixed = currentAppRecord.documents || {};
+  const anyRejected = Object.keys(docs).some(name => docs[name] && docs[name].status === 'Rejected')
+    || ['ownership', 'photoId'].some(k => fixed[k] && typeof fixed[k] === 'object' && fixed[k].status === 'Rejected');
   dot.classList.toggle('hidden', !anyRejected);
 }
 
@@ -38058,6 +38170,14 @@ async function openJcfForm(){
       // no separately-stored files available for this application
     }
   }
+  // A Photo ID / Proof of Ownership uploaded from the Main Menu after an
+  // officer rejected the original is stored on the application record itself
+  // (documents.<key>.fileData) and takes the place of the original file.
+  {
+    const d = r.documents || {};
+    if(d.photoId && typeof d.photoId === 'object' && d.photoId.reuploaded && typeof d.photoId.fileData === 'string') photoIdFileData = d.photoId.fileData;
+    if(d.ownership && typeof d.ownership === 'object' && d.ownership.reuploaded && typeof d.ownership.fileData === 'string') ownershipFileData = d.ownership.fileData;
+  }
   const payload = {
     appNumber: r.appNumber,
     trackingCode: r.trackingCode,
@@ -38175,6 +38295,14 @@ async function openJfbForm(){
     } catch(err){
       // no separately-stored files available for this application
     }
+  }
+  // A Photo ID / Proof of Ownership uploaded from the Main Menu after an
+  // officer rejected the original is stored on the application record itself
+  // (documents.<key>.fileData) and takes the place of the original file.
+  {
+    const d = r.documents || {};
+    if(d.photoId && typeof d.photoId === 'object' && d.photoId.reuploaded && typeof d.photoId.fileData === 'string') photoIdFileData = d.photoId.fileData;
+    if(d.ownership && typeof d.ownership === 'object' && d.ownership.reuploaded && typeof d.ownership.fileData === 'string') ownershipFileData = d.ownership.fileData;
   }
   const payload = {
     appNumber: r.appNumber,
@@ -39321,6 +39449,100 @@ async function printNoticeOfApplication(previewRecord){
 }
 
 // ---- Required documents upload ----
+// ---- Photo ID / Proof of Ownership on the Upload Documents view ----
+// These two are collected in the wizard, not from regulatoryDocList, so they
+// normally have no tile here. A tile appears only when (a) an officer rejected
+// the document (or rejected a "not applicable" answer) and the applicant must
+// upload it, (b) the applicant marked Proof of Ownership not applicable and is
+// waiting on / has received the officer's decision, or (c) the applicant
+// already uploaded it from here (so they can see its status).
+const MM_FIXED_DOCS = [
+  { key: 'ownership', label: 'Proof of Ownership/Authorization' },
+  { key: 'photoId', label: 'Photo ID' }
+];
+function mmFixedDocTilesHtml(r){
+  const docs = (r && r.documents) || {};
+  const icons = {
+    up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M12 4l-4 4M12 4l4 4"/><path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+    ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+  };
+  let html = '';
+  MM_FIXED_DOCS.forEach(({ key, label }) => {
+    const d = docs[key];
+    if(!d || typeof d !== 'object') return;           // legacy true/false: nothing to show
+    const status = d.status || (d.uploaded ? 'Submitted' : 'Not Uploaded');
+    const naPending = status === 'Not Applicable';
+    const naAccepted = status === 'Approved' && d.notApplicable;
+    const rejected = status === 'Rejected';
+    const fromHere = !!d.reuploaded;                   // uploaded from this view
+    if(!(naPending || naAccepted || rejected || fromHere)) return;
+    if(key === 'photoId' && !(rejected || fromHere)) return;
+    const canUpload = rejected;
+    const cls = rejected ? 'rejected' : status === 'Approved' ? 'uploaded' : 'pending';
+    const icon = rejected ? icons.x : (naPending || naAccepted || d.uploaded) ? icons.ok : icons.up;
+    const statusText = naPending ? 'Marked not applicable \u2014 pending officer review (locked)'
+      : naAccepted ? 'Not applicable \u2014 accepted by the officer'
+      : rejected ? (d.notApplicableDeclined ? 'Rejected \u2014 please upload a document' : 'Rejected \u2014 please re-upload')
+      : status === 'Approved' ? 'Approved (locked)' : 'Uploaded \u2014 pending review (locked)';
+    html += `
+      <div class="mm-doc-item">
+        <div class="mm-doc-upload ${cls}" ${canUpload ? `onclick="document.getElementById('mmFixedFile_${key}').click()"` : 'style="cursor:default;"'}>
+          ${icon}
+        </div>
+        <div class="mm-doc-label">${poa_escapeHtml(label)} *</div>
+        <div class="mm-doc-status">${statusText}</div>
+        ${rejected && d.officerNote ? `<div class="mm-doc-rejection-note">"${poa_escapeHtml(d.officerNote)}"</div>` : ''}
+        ${canUpload ? `<input type="file" id="mmFixedFile_${key}" accept="image/*,.pdf" style="display:none;" onchange="mmFixedDocFileChosen('${key}', this)">` : ''}
+      </div>`;
+  });
+  return html;
+}
+
+async function mmFixedDocFileChosen(key, input){
+  if(!input.files || !input.files[0]) return;
+  const meta = MM_FIXED_DOCS.find(x => x.key === key);
+  if(!meta) return;
+  const file = input.files[0];
+  const confirmed = await window.atdConfirm(`Upload "${file.name}" for ${meta.label}?\n\nOnce submitted, you won't be able to select a different file unless an officer rejects it.`);
+  if(!confirmed){ input.value = ''; return; }
+  const fileData = await poa_readFileAsDataUrl(file);
+  if(!fileData){
+    input.value = '';
+    poa_showToast(`Could not upload "${file.name}" for ${meta.label} \u2014 the file may be too large or in an unsupported format. Please try a smaller file (under 3MB) and try again.`);
+    return;
+  }
+  const r = currentAppRecord;
+  if(!r.documents || typeof r.documents !== 'object') r.documents = {};
+  const prevDoc = r.documents[key];
+  const prevName = key === 'photoId' ? (r.applicant && r.applicant.photoIdFileName) : (r.venue && r.venue.ownershipFileName);
+  const wasRejected = !!(prevDoc && prevDoc.status === 'Rejected');
+  r.documents[key] = {
+    uploaded: true, fileName: file.name, fileData,
+    uploadedDate: new Date().toISOString().slice(0, 10),
+    status: 'Submitted', officerNote: '', reuploaded: true
+  };
+  if(key === 'photoId'){ r.applicant = r.applicant || {}; r.applicant.photoIdFileName = file.name; }
+  else { r.venue = r.venue || {}; r.venue.ownershipFileName = file.name; r.venue.ownershipNotApplicable = false; }
+  input.value = '';
+  const ok = await mmPersist();
+  if(!ok){
+    // roll back so the tile doesn't claim an upload that wasn't saved
+    r.documents[key] = prevDoc;
+    if(key === 'photoId') r.applicant.photoIdFileName = prevName || '';
+    else r.venue.ownershipFileName = prevName || '';
+    renderMmDocuments();
+    return;
+  }
+  if(wasRejected && window.atdNotify && r.muniId != null){
+    window.atdNotify(r.muniId, 'review', 'document_reuploaded', `${meta.label} was uploaded for ${r.appNumber} after being rejected.`, r.appNumber);
+  }
+  renderMmDocuments();
+  mmUpdateDocsNavDot();
+  poa_showToast(`${meta.label} uploaded and submitted.`);
+}
+window.mmFixedDocFileChosen = mmFixedDocFileChosen;
+
 function renderMmDocuments(){
   const r = currentAppRecord;
   const heading = document.getElementById('mmDocsHeading');
@@ -39331,8 +39553,12 @@ function renderMmDocuments(){
   heading.innerHTML = `Required Documents <span style="color:var(--text-muted); font-weight:500;">for ${poa_escapeHtml(subject || 'your application')}</span>`;
 
   const list = r.regulatoryDocList || [];
+  // Photo ID / Proof of Ownership tiles appear here only when an officer
+  // needs something from the applicant (rejected), or to show the state of a
+  // "not applicable" answer / a document uploaded from here.
+  const fixedTilesHtml = mmFixedDocTilesHtml(r);
   if(!list.length){
-    grid.innerHTML = `<p class="col-desc">No additional regulatory documents are required for this application.</p>`;
+    grid.innerHTML = fixedTilesHtml || `<p class="col-desc">No additional regulatory documents are required for this application.</p>`;
     // Fix: this early return used to skip the JCF Required Documents
     // section entirely (see renderMmJcfDocuments() below) whenever the
     // municipality requires zero regulatory documents — a common case,
@@ -39342,7 +39568,7 @@ function renderMmDocuments(){
     return;
   }
 
-  grid.innerHTML = list.map((docName, i) => {
+  grid.innerHTML = fixedTilesHtml + list.map((docName, i) => {
     // "Police Approval (apply online)" is fulfilled by completing the online
     // JCF Noise Abatement application (linked via the POA application
     // number), not by uploading a file here — its status is driven by
@@ -47124,7 +47350,11 @@ function renderSubmissionColumn(a){
     const meta = MUNI_FIXED_DOC_META[key];
     const d = muni_fixedDoc(r, key);
     const fileName = meta.fileNameOf(r) || fileNameFallback;
-    const statusClass = { 'Not Uploaded': 'badge-gray', 'Submitted': 'badge-blue', 'Approved': 'badge-green', 'Rejected': 'badge-red' }[d.status] || 'badge-gray';
+    const statusClass = { 'Not Uploaded': 'badge-gray', 'Submitted': 'badge-blue', 'Approved': 'badge-green', 'Rejected': 'badge-red', 'Not Applicable': 'badge-amber' }[d.status] || 'badge-gray';
+    // Applicant ticked "not applicable" (manually entered venue): no file to
+    // view, but the officer must Accept or Reject that answer.
+    const naPending = d.status === 'Not Applicable';
+    const naAccepted = d.status === 'Approved' && d.notApplicable && !d.uploaded;
     // Manual entries have no applicant wizard to have uploaded this in the
     // first place — a Supervisor uploads it right here instead, from the
     // application's own detail page (see muni_uploadFixedDoc()). A normal
@@ -47132,7 +47362,7 @@ function renderSubmissionColumn(a){
     // documents can only ever have come from the applicant themself, so an
     // unset one just stays "Not yet uploaded" with a disabled View, exactly
     // as before this feature existed.
-    const canUploadManually = !d.uploaded && r.entrySource === 'manual' && hasPerm('review');
+    const canUploadManually = !d.uploaded && !naPending && !naAccepted && r.entrySource === 'manual' && hasPerm('review');
     const uploadCtl = canUploadManually ? `
           <input type="file" id="manualDocUpload_${key}" class="manual-doc-upload-input" onchange="muni_uploadFixedDoc('${key}', this)">
           <button class="btn btn-sm btn-primary" onclick="document.getElementById('manualDocUpload_${key}').click()">Upload</button>` : '';
@@ -47140,11 +47370,11 @@ function renderSubmissionColumn(a){
       <div class="doc-review-row">
         <div>
           <div class="cell-primary">${muni_escapeHtml(meta.label)}</div>
-          <div class="cell-sub">${d.uploaded ? muni_escapeHtml(fileName) : 'Not yet uploaded'}</div>
+          <div class="cell-sub">${d.uploaded ? muni_escapeHtml(fileName) : naPending ? 'Applicant declared this not applicable (manually entered venue)' : naAccepted ? 'Not applicable \u2014 accepted' : d.status === 'Rejected' && d.notApplicableDeclined ? 'Not-applicable answer rejected \u2014 waiting for the applicant to upload' : 'Not yet uploaded'}</div>
         </div>
         <div style="display:flex; align-items:center; gap:10px;">
           <span class="badge ${statusClass}">${atdH(d.status)}</span>
-          <button class="btn btn-sm" ${d.uploaded ? '' : 'disabled'} onclick="openFixedDocModal('${key}')">View</button>${uploadCtl}
+          <button class="btn btn-sm ${naPending ? 'btn-primary' : ''}" ${(d.uploaded || naPending || naAccepted) ? '' : 'disabled'} onclick="openFixedDocModal('${key}')">${naPending ? 'Review' : 'View'}</button>${uploadCtl}
         </div>
       </div>`;
   }
@@ -48595,7 +48825,8 @@ async function openFixedDocModal(key){
   const meta = MUNI_FIXED_DOC_META[key];
   if(!meta) return;
   const d = muni_fixedDoc(r, key);
-  if(!d.uploaded) return;
+  const naDoc = (d.status === 'Not Applicable') || (d.status === 'Approved' && d.notApplicable && !d.uploaded);
+  if(!d.uploaded && !naDoc) return;
 
   activeDocName = null;
   activeFixedDocKey = key;
@@ -48612,16 +48843,24 @@ async function openFixedDocModal(key){
 
   document.getElementById('docNoteGroup').classList.remove('hidden');
   document.getElementById('docModalTitle').textContent = meta.label;
-  document.getElementById('docModalSub').textContent = fileName || 'Uploaded file';
-  document.getElementById('docPreviewBox').innerHTML = `<div class="doc-preview-placeholder">${window.atdLoadingHtml('Loading preview…')}</div>`;
+  document.getElementById('docModalSub').textContent = naDoc ? 'Applicant declared this not applicable to the venue' : (fileName || 'Uploaded file');
+  document.getElementById('docPreviewBox').innerHTML = naDoc
+    ? `<div class="doc-preview-placeholder">The applicant ticked "not applicable" for the manually entered venue <strong>${muni_escapeHtml((r.venue && r.venue.name) || '')}</strong> and did not upload a file. Check the venue details before accepting. If you reject, the applicant must upload a document from the Upload Documents section of their Main Menu.</div>`
+    : `<div class="doc-preview-placeholder">${window.atdLoadingHtml('Loading preview…')}</div>`;
 
-  const statusClass = { 'Not Uploaded': 'badge-gray', 'Submitted': 'badge-blue', 'Approved': 'badge-green', 'Rejected': 'badge-red' }[d.status] || 'badge-gray';
-  document.getElementById('docStatusRow').innerHTML = `<span class="badge ${statusClass}">${atdH(d.status)}</span>` +
+  const statusClass = { 'Not Uploaded': 'badge-gray', 'Submitted': 'badge-blue', 'Approved': 'badge-green', 'Rejected': 'badge-red', 'Not Applicable': 'badge-amber' }[d.status] || 'badge-gray';
+  document.getElementById('docStatusRow').innerHTML = `<span class="badge ${statusClass}">${atdH(naDoc && d.status === 'Approved' ? 'Not applicable \u2014 accepted' : d.status)}</span>` +
     (d.status === 'Rejected' && d.officerNote ? `<div class="readback-row">Previous note: ${muni_escapeHtml(d.officerNote)}</div>` : '');
   document.getElementById('docNoteInput').value = d.officerNote || '';
+  document.getElementById('docNoteInput').placeholder = naDoc ? 'Add a note (required if you reject \u2014 the applicant will see it)' : 'Add a note about this document (visible to your team; shared with the applicant if rejected)';
 
   const actions = document.getElementById('docModalActions');
-  if(hasPerm('review')){
+  if(hasPerm('review') && naDoc){
+    actions.innerHTML = `
+      <button class="btn btn-success btn-sm" onclick="approveFixedDoc()">✔ Accept as not applicable</button>
+      <button class="btn btn-danger btn-sm" onclick="rejectFixedDoc()">✖ Reject &amp; require upload</button>
+      <button class="btn btn-sm" onclick="saveFixedDocNote()">Save note only</button>`;
+  } else if(hasPerm('review')){
     actions.innerHTML = `
       <button class="btn btn-success btn-sm" onclick="approveFixedDoc()">✔ Approve document</button>
       <button class="btn btn-danger btn-sm" onclick="rejectFixedDoc()">✖ Reject &amp; notify applicant</button>
@@ -48632,17 +48871,34 @@ async function openFixedDocModal(key){
 
   document.getElementById('docModal').classList.remove('hidden');
 
-  let fileData = null;
-  if(window.storage){
-    try{
-      const result = await window.storage.get(meta.storageKey(a), true);
-      if(result && result.value) fileData = JSON.parse(result.value).fileData || null;
-    } catch(err){ /* no separately-stored file data available for this application */ }
-  }
+  if(naDoc) return;   // nothing to load: no file was uploaded
+  const fileData = await muni_fixedDocFileData(a, key);
   // Bail out if the modal was closed or switched to a different document
   // while the fetch was in flight (mirrors openApplicantFileModal).
   if(document.getElementById('docModal').classList.contains('hidden')) return;
   renderApplicantFilePreview(meta.label, fileName, fileData);
+}
+
+// The file behind a fixed-slot document. Normally it lives under its own
+// storage key (applicationPhotoId:/applicationOwnership:<n>); a document the
+// applicant uploaded again from the Main Menu after a rejection (d.reuploaded)
+// lives on the application record itself, under documents.<key>.fileData.
+async function muni_fixedDocFileData(a, key){
+  const meta = MUNI_FIXED_DOC_META[key];
+  const d = muni_fixedDoc(a.raw, key);
+  if(!window.storage) return null;
+  try{
+    if(d.reuploaded){
+      const res = await window.storage.get(`application:${a.appNumber}`, true);
+      const rec = res && res.value ? JSON.parse(res.value) : null;
+      const fd = rec && rec.documents && rec.documents[key] && rec.documents[key].fileData;
+      if(typeof fd === 'string' && fd.indexOf('data:') === 0) return fd;
+      return (typeof d.fileData === 'string' && d.fileData.indexOf('data:') === 0) ? d.fileData : null;
+    }
+    const result = await window.storage.get(meta.storageKey(a), true);
+    if(result && result.value) return JSON.parse(result.value).fileData || null;
+  } catch(err){ /* no separately-stored file data available for this application */ }
+  return null;
 }
 
 async function updateFixedDocStatus(newStatus, toastMessage){
@@ -48658,7 +48914,19 @@ async function updateFixedDocStatus(newStatus, toastMessage){
 
   if(!r.documents) r.documents = {};
   const existing = muni_fixedDoc(r, key);
-  r.documents[key] = Object.assign({}, existing, { uploaded: true, status: newStatus, officerNote: note });
+  // A "not applicable" answer (no file behind it): Accept keeps it as a
+  // satisfied, accepted-not-applicable document; Reject turns it into a
+  // normal rejected requirement the applicant must upload.
+  const isNaDoc = !existing.uploaded && (existing.status === 'Not Applicable' || (existing.status === 'Approved' && existing.notApplicable));
+  if(isNaDoc){
+    r.documents[key] = Object.assign({}, existing, newStatus === 'Rejected'
+      ? { uploaded: false, status: 'Rejected', officerNote: note, notApplicable: false, notApplicableDeclined: true }
+      : newStatus === 'Approved'
+        ? { uploaded: false, status: 'Approved', officerNote: note, notApplicable: true }
+        : { officerNote: note });
+  } else {
+    r.documents[key] = Object.assign({}, existing, { uploaded: true, status: newStatus, officerNote: note });
+  }
 
   const computed = muni_computeRequiredDocumentsSubmitted(a);
   r.requiredDocumentsSubmitted = computed;
@@ -48688,12 +48956,16 @@ async function updateFixedDocStatus(newStatus, toastMessage){
         municipalityName: (a.raw && a.raw.municipalityName) || myMunicipalityName()
       });
       window.atdNotifyApplicant(applicantEmail, 'document_rejected',
-        `${meta.label} on your application ${a.appNumber} was rejected: "${note}". Please log in and re-upload.`, a.appNumber);
+        isNaDoc
+          ? `Your "not applicable" answer for ${meta.label} on application ${a.appNumber} was not accepted: "${note}". Please log in and upload the document from Upload Documents.`
+          : `${meta.label} on your application ${a.appNumber} was rejected: "${note}". Please log in and re-upload.`, a.appNumber);
     }
   }
 }
 async function approveFixedDoc(){
-  return updateFixedDocStatus('Approved', `${MUNI_FIXED_DOC_META[activeFixedDocKey].label} approved.`);
+  const cur = muni_fixedDoc((applications.find(x => x.id === activeAppId) || {}).raw, activeFixedDocKey);
+  const naNow = cur.status === 'Not Applicable';
+  return updateFixedDocStatus('Approved', naNow ? `${MUNI_FIXED_DOC_META[activeFixedDocKey].label}: not applicable accepted.` : `${MUNI_FIXED_DOC_META[activeFixedDocKey].label} approved.`);
 }
 async function rejectFixedDoc(){
   const note = document.getElementById('docNoteInput').value.trim();
@@ -49988,9 +50260,12 @@ async function muni_buildExportModel(a, progress){
     const meta = MUNI_FIXED_DOC_META[key];
     const d = muni_fixedDoc(r, key);
     const fileName = meta.fileNameOf(r);
-    docRows.push(T(meta.label, d.uploaded ? `${fileName || 'Uploaded file'} — ${d.status}${d.officerNote ? ' — Officer note: ' + d.officerNote : ''}` : 'Not uploaded', d.uploaded ? toneOfDoc(d.status) : undefined));
+    const naNow = !d.uploaded && (d.status === 'Not Applicable' || (d.status === 'Approved' && d.notApplicable));
+    docRows.push(T(meta.label, d.uploaded ? `${fileName || 'Uploaded file'} — ${d.status}${d.officerNote ? ' — Officer note: ' + d.officerNote : ''}`
+      : naNow ? (d.status === 'Approved' ? 'Not applicable — accepted' : 'Applicant declared not applicable — pending review') + (d.officerNote ? ' — Officer note: ' + d.officerNote : '')
+      : 'Not uploaded', d.uploaded ? toneOfDoc(d.status) : (naNow ? (d.status === 'Approved' ? 'good' : 'warn') : undefined)));
     if(d.uploaded){
-      const data = await muni_fetchStoredFile(meta.storageKey(a));
+      const data = d.reuploaded ? await muni_fixedDocFileData(a, key) : await muni_fetchStoredFile(meta.storageKey(a));
       addPoaAttachment(meta.label, fileName, d.status, data, { reason: data ? '' : 'file data could not be retrieved' });
     }
   }
