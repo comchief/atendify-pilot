@@ -61835,6 +61835,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   var RATIO = 1.586;            // ID-1 card (85.6 x 54 mm)
   var MAX_W = 1600;             // saved width cap (px)
   var st = null;                // active session state
+  var liveBroken = false;       // live camera refused on this device/browser -> use the phone's camera app + crop
 
   function camOk(){
     try{
@@ -61891,7 +61892,14 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       '#atdIdScan .ids-btn{width:100%;padding:13px;border-radius:10px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;border:1.5px solid var(--border,#e2e5ea);background:var(--panel,#fff);color:var(--text,#1a1d24)}',
       '#atdIdScan .ids-btn.p{background:var(--blue,#4338ca);border-color:var(--blue,#4338ca);color:#fff}',
       '#atdIdScan .ids-btn.t{border:0;background:none;color:var(--text-muted,#6b7280);padding:8px}',
-      '#atdIdScan .ids-err{margin:auto 18px;text-align:center;font-size:14px;line-height:1.5}'
+      '#atdIdScan .ids-err{margin:auto 18px;text-align:center;font-size:14px;line-height:1.5}',
+      '#atdIdScan .ids-diag{margin-top:10px;font-size:11px;color:var(--text-muted,#6b7280)}',
+      '#atdIdScan .ids-crop{touch-action:none;user-select:none;-webkit-user-select:none}',
+      '#atdIdScan .ids-cimg{position:absolute;left:0;top:0;max-width:none!important;transform-origin:0 0;-webkit-user-drag:none;pointer-events:none}',
+      '#atdIdScan .ids-zoom{position:absolute;left:24px;right:24px;bottom:calc(92px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;font-size:12px}',
+      '#atdIdScan .ids-zoom input{flex:1}',
+      '#atdIdScan .ids-acts2{position:absolute;left:14px;right:14px;bottom:calc(16px + env(safe-area-inset-bottom));display:flex;gap:10px}',
+      '#atdIdScan .ids-acts2 .ids-btn{flex:1}'
     ].join('\n');
     document.head.appendChild(s);
   })();
@@ -61906,7 +61914,8 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     if(st && st.timer){ clearInterval(st.timer); st.timer = null; }
   }
   function close(){
-    stopStream();
+    stopStream(); dropCrop();
+    if(st && st.nat){ try{ st.nat.remove(); }catch(e){} }
     var el = document.getElementById('atdIdScan');
     if(el){ el.className = ''; el.innerHTML = ''; }
     window.removeEventListener('resize', layoutFrame);
@@ -61959,7 +61968,13 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   function startStream(){
     stopStream();
     var facing = st.facing || 'environment';
-    navigator.mediaDevices.getUserMedia({ audio:false, video:{ facingMode:{ ideal:facing }, width:{ ideal:1920 }, height:{ ideal:1080 } } })
+    var gum = function(v){ return navigator.mediaDevices.getUserMedia({ audio:false, video:v }); };
+    gum({ facingMode:{ ideal:facing }, width:{ ideal:1920 }, height:{ ideal:1080 } })
+      .catch(function(err){
+        // Odd constraint / busy-camera cases: retry once with the simplest request.
+        if(err && (err.name === 'OverconstrainedError' || err.name === 'NotReadableError' || err.name === 'AbortError' || err.name === 'TypeError')) return gum(true);
+        throw err;
+      })
       .then(function(stream){
         if(!st){ stream.getTracks().forEach(function(t){ t.stop(); }); return; }
         st.stream = stream; st.video.srcObject = stream;
@@ -61975,12 +61990,114 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   }
   function showError(err){
     var el = root(); el.className = 'on';
-    var denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
-    el.innerHTML = '<div class="ids-page"><div class="ids-pagebar">Camera unavailable</div>' +
-      '<div class="ids-err">' + (denied ? 'Camera access is off. Allow it in your browser settings, or choose a file instead.' : 'We couldn’t start the camera. You can choose a file instead.') + '</div>' +
-      '<div class="ids-acts"><button type="button" class="ids-btn p" data-a="file">Choose a file</button><button type="button" class="ids-btn t" data-a="cancel">Cancel</button></div></div>';
+    var name = (err && err.name) ? err.name : 'Error';
+    var denied = name === 'NotAllowedError' || name === 'SecurityError';
+    liveBroken = true;
+    el.innerHTML = '<div class="ids-page"><div class="ids-pagebar">Live camera unavailable</div>' +
+      '<div class="ids-err">' + (denied ? 'This browser did not allow the live camera view here.' : 'We couldn\u2019t start the live camera view.') +
+      '<br>You can still take the photo with your phone\u2019s camera \u2014 you\u2019ll fit the ID to the box afterwards.' +
+      '<div class="ids-diag">Details: ' + esc(name) + '</div></div>' +
+      '<div class="ids-acts"><button type="button" class="ids-btn p" data-a="native">Take photo with phone camera</button>' +
+      '<button type="button" class="ids-btn" data-a="file">Choose a file</button><button type="button" class="ids-btn t" data-a="cancel">Cancel</button></div></div>';
     stopStream();
   }
+  // ---- fallback: phone camera app + fit-to-box crop ----
+  function native(){
+    if(!st) return;
+    var inp = st.nat;
+    if(!inp){
+      inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+      inp.setAttribute('capture', 'environment'); inp.style.display = 'none';
+      document.body.appendChild(inp); st.nat = inp;
+      inp.addEventListener('change', function(){
+        var f = inp.files && inp.files[0]; if(!f || !st) return;
+        var url = URL.createObjectURL(f), im = new Image();
+        im.onload = function(){ if(st) showCropper(im, url); };
+        im.onerror = function(){ URL.revokeObjectURL(url); if(st) showError({ name:'ImageLoadError' }); };
+        im.src = url;
+      });
+    }
+    inp.value = '';
+    inp.click();
+  }
+  function dropCrop(){ if(st && st.crop){ try{ URL.revokeObjectURL(st.crop.url); }catch(e){} st.crop = null; } }
+  function showCropper(img, url){
+    dropCrop();
+    var el = root(); el.className = 'on';
+    var c = st.crop = { img:img, url:url, nw:img.naturalWidth, nh:img.naturalHeight, ptrs:{} };
+    var side = st.front ? 'back' : 'front';
+    el.innerHTML =
+      '<div class="ids-cam ids-crop"><img class="ids-cimg" alt="" draggable="false" src="' + url + '" style="width:' + c.nw + 'px;height:' + c.nh + 'px">' +
+      '<div class="ids-frame"><i></i><i></i><i></i><i></i></div>' +
+      '<div class="ids-top"><span class="ids-pill">Fit your ID in the box \u00b7 ' + side + '</span></div>' +
+      '<button type="button" class="ids-x" data-a="cancel" aria-label="Close">\u2715</button>' +
+      '<div class="ids-hint"><b>Drag and pinch so the ID fills the box</b><span>Only the area inside the box is saved</span></div>' +
+      '<div class="ids-zoom"><span>\u2212</span><input type="range" id="idsZoom" min="0" max="100" value="0" aria-label="Zoom"><span>+</span></div>' +
+      '<div class="ids-acts2"><button type="button" class="ids-btn" data-a="native">Retake</button><button type="button" class="ids-btn p" data-a="cropuse">Use this crop</button></div></div>';
+    layoutFrame();
+    var stage = el.querySelector('.ids-crop'), imgEl = el.querySelector('.ids-cimg'), slider = el.querySelector('#idsZoom');
+    function box(){ return el.querySelector('.ids-frame').getBoundingClientRect(); }
+    function clamp(){
+      var b = box();
+      c.smin = Math.max(b.width / c.nw, b.height / c.nh); c.smax = c.smin * 6;
+      c.s = Math.min(c.smax, Math.max(c.smin, c.s));
+      c.tx = Math.min(b.left, Math.max(b.right - c.nw * c.s, c.tx));
+      c.ty = Math.min(b.top, Math.max(b.bottom - c.nh * c.s, c.ty));
+    }
+    function apply(){
+      clamp();
+      imgEl.style.transform = 'translate(' + c.tx + 'px,' + c.ty + 'px) scale(' + c.s + ')';
+      slider.value = Math.round(100 * (c.s - c.smin) / ((c.smax - c.smin) || 1));
+    }
+    c.apply = apply;
+    (function init(){
+      var b = box();
+      c.smin = Math.max(b.width / c.nw, b.height / c.nh);
+      c.s = Math.max(c.smin, Math.min(window.innerWidth / c.nw, window.innerHeight * 0.6 / c.nh));
+      c.tx = b.left + b.width / 2 - c.nw * c.s / 2; c.ty = b.top + b.height / 2 - c.nh * c.s / 2;
+      apply();
+    })();
+    function zoomAbout(ns, mx, my){
+      var k = ns / c.s; c.tx = mx - (mx - c.tx) * k; c.ty = my - (my - c.ty) * k; c.s = ns; apply();
+    }
+    slider.addEventListener('input', function(){
+      var b = box(); clamp();
+      zoomAbout(c.smin + (slider.value / 100) * (c.smax - c.smin), b.left + b.width / 2, b.top + b.height / 2);
+    });
+    stage.addEventListener('pointerdown', function(e){
+      if(e.target.closest('button,input')) return;
+      c.ptrs[e.pointerId] = { x:e.clientX, y:e.clientY }; try{ stage.setPointerCapture(e.pointerId); }catch(x){}
+    });
+    stage.addEventListener('pointermove', function(e){
+      var p = c.ptrs[e.pointerId]; if(!p) return;
+      var ids = Object.keys(c.ptrs);
+      if(ids.length === 1){
+        c.tx += e.clientX - p.x; c.ty += e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; apply();
+      } else if(ids.length >= 2){
+        var a = c.ptrs[ids[0]], b2 = c.ptrs[ids[1]];
+        var d0 = Math.hypot(a.x - b2.x, a.y - b2.y), mx0 = (a.x + b2.x) / 2, my0 = (a.y + b2.y) / 2;
+        p.x = e.clientX; p.y = e.clientY;
+        var d1 = Math.hypot(a.x - b2.x, a.y - b2.y), mx1 = (a.x + b2.x) / 2, my1 = (a.y + b2.y) / 2;
+        if(d0 > 0){
+          var ns = Math.min(c.smax, Math.max(c.smin, c.s * (d1 / d0))), k = ns / c.s;
+          c.tx = mx1 - (mx0 - c.tx) * k; c.ty = my1 - (my0 - c.ty) * k; c.s = ns; apply();
+        }
+      }
+    });
+    function up(e){ delete c.ptrs[e.pointerId]; }
+    stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+  }
+  function cropUse(){
+    var c = st && st.crop; if(!c) return;
+    var b = document.querySelector('#atdIdScan .ids-frame').getBoundingClientRect();
+    var sx = (b.left - c.tx) / c.s, sy = (b.top - c.ty) / c.s, sw = b.width / c.s, sh = b.height / c.s;
+    var w = Math.min(MAX_W, Math.round(sw)), h = Math.round(w * sh / sw);
+    var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(c.img, sx, sy, sw, sh, 0, 0, w, h);
+    dropCrop(); commit(cv);
+  }
+  function commit(cv){ if(st.front){ st.back = cv; } else { st.front = cv; } showReview(); }
+  function acquire(){ if(liveBroken) native(); else showCamera(); }
   // Lightweight "is there something sharp in the box" hint (not a gate).
   function sharpCheck(){
     try{
@@ -62024,8 +62141,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     var c = document.createElement('canvas'); c.width = w; c.height = h;
     c.getContext('2d').drawImage(st.video, r.sx, r.sy, r.sw, r.sh, 0, 0, w, h);
     stopStream();
-    if(st.front){ st.back = c; } else { st.front = c; }
-    showReview();
+    commit(c);
   }
 
   // ---- 3. review ----
@@ -62080,12 +62196,14 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     var a = b.getAttribute('data-a');
     if(a === 'cancel') return close();
     if(a === 'file') return pickFile();
-    if(a === 'scan'){ st.front = null; st.back = null; return showCamera(); }
+    if(a === 'scan'){ st.front = null; st.back = null; return acquire(); }
+    if(a === 'native') return native();
+    if(a === 'cropuse') return cropUse();
     if(a === 'shoot') return shoot();
     if(a === 'use') return finish();
-    if(a === 'addBack'){ st.addingBack = true; return showCamera(); }
-    if(a === 'retakeFront'){ st.front = null; st.back = null; return showCamera(); }
-    if(a === 'retakeBack'){ st.back = null; st.front = st.front; return showBackAgain(); }
+    if(a === 'addBack') return acquire();
+    if(a === 'retakeFront'){ st.front = null; st.back = null; return acquire(); }
+    if(a === 'retakeBack'){ st.back = null; return acquire(); }
     if(a === 'flip'){ st.facing = (st.facing === 'user') ? 'environment' : 'user'; return startStream(); }
     if(a === 'torch'){
       try{
@@ -62094,7 +62212,6 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       }catch(e){}
     }
   });
-  function showBackAgain(){ st.addingBack = true; showCamera(); }
 
   // The camera screen labels the side from st.front/st.back; keep that simple:
   // while adding a back, st.front exists and st.back doesn't, so "back" is shown.
