@@ -6495,6 +6495,31 @@
       }
     },
 
+    // Re-upload of a REJECTED Photo ID / Proof of Ownership from the Main Menu.
+    // saveTrackedApplication() above does not carry changes to
+    // application.documents.<photoId|ownership> to the server, so this has its
+    // own tracking-code-verified function (backend/fixed_document_reupload.sql).
+    // Returns true only when the server confirms it stored the file and marked
+    // the document Submitted.
+    saveTrackedFixedDocument: async function (appNumber, trackingCode, key, fileName, fileData) {
+      if (!client) return false;
+      try {
+        var res = await atdWithClockSkewRetry(function () {
+          return client.rpc('atd_save_tracked_fixed_document', {
+            p_app_number: appNumber, p_tracking_code: trackingCode, p_key: key,
+            p_file_name: fileName, p_file_data: fileData
+          });
+        });
+        window.__atdLastSaveError = '';
+        if (res.error) { window.__atdLastSaveError = String(res.error.message || ''); window.atdShowDebugError('saveTrackedFixedDocument(' + appNumber + ')', res.error); return false; }
+        return res.data === true;
+      } catch (e) {
+        window.__atdLastSaveError = String((e && e.message) || '');
+        window.atdShowDebugError('saveTrackedFixedDocument(' + appNumber + ')', e);
+        return false;
+      }
+    },
+
     // Fix #49 — the read-side counterpart of saveTrackedApplication() above.
     // openJcfForm() auto-carries the Photo ID, Event Flyer, and Proof of
     // Ownership over from a POA application to the JCF form so the applicant
@@ -9464,7 +9489,7 @@
           <div>
             <div id="photoIdUploadGroup">
               <label>Photo ID</label>
-              <div class="upload-row" onclick="document.getElementById('filePhotoId').click()">
+              <div class="upload-row" onclick="atdIdScanPick('filePhotoId', event)">
                 <div class="upload-icon">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M12 4l-4 4M12 4l4 4"/><path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
                 </div>
@@ -39487,7 +39512,7 @@ function mmFixedDocTilesHtml(r){
       : status === 'Approved' ? 'Approved (locked)' : 'Uploaded \u2014 pending review (locked)';
     html += `
       <div class="mm-doc-item">
-        <div class="mm-doc-upload ${cls}" ${canUpload ? `onclick="document.getElementById('mmFixedFile_${key}').click()"` : 'style="cursor:default;"'}>
+        <div class="mm-doc-upload ${cls}" ${canUpload ? (key==='photoId' ? `onclick="atdIdScanPick('mmFixedFile_${key}', event)"` : `onclick="document.getElementById('mmFixedFile_${key}').click()"`) : 'style="cursor:default;"'}>
           ${icon}
         </div>
         <div class="mm-doc-label">${poa_escapeHtml(label)} *</div>
@@ -39517,15 +39542,26 @@ async function mmFixedDocFileChosen(key, input){
   const prevDoc = r.documents[key];
   const prevName = key === 'photoId' ? (r.applicant && r.applicant.photoIdFileName) : (r.venue && r.venue.ownershipFileName);
   const wasRejected = !!(prevDoc && prevDoc.status === 'Rejected');
+  // With the real backend the file is stored server-side (under the same key
+  // the officer's viewer reads) and the record carries no file data; the
+  // local-storage fallback keeps the file inline on the record as before.
+  const viaServer = !!(window.ATDBackend && window.ATDBackend.isConfigured && window.ATDBackend.isConfigured() && window.ATDBackend.saveTrackedFixedDocument);
   r.documents[key] = {
-    uploaded: true, fileName: file.name, fileData,
+    uploaded: true, fileName: file.name,
     uploadedDate: new Date().toISOString().slice(0, 10),
     status: 'Submitted', officerNote: '', reuploaded: true
   };
+  if(!viaServer) r.documents[key].fileData = fileData;
   if(key === 'photoId'){ r.applicant = r.applicant || {}; r.applicant.photoIdFileName = file.name; }
   else { r.venue = r.venue || {}; r.venue.ownershipFileName = file.name; r.venue.ownershipNotApplicable = false; }
   input.value = '';
-  const ok = await mmPersist();
+  let ok;
+  if(viaServer){
+    ok = await window.ATDBackend.saveTrackedFixedDocument(r.appNumber, r.trackingCode, key, file.name, fileData);
+    if(!ok) poa_showToast(`Could not save ${meta.label}. It was not sent to the officer \u2014 please try again.`);
+  } else {
+    ok = await mmPersist();
+  }
   if(!ok){
     // roll back so the tile doesn't claim an upload that wasn't saved
     r.documents[key] = prevDoc;
@@ -48893,7 +48929,8 @@ async function muni_fixedDocFileData(a, key){
       const rec = res && res.value ? JSON.parse(res.value) : null;
       const fd = rec && rec.documents && rec.documents[key] && rec.documents[key].fileData;
       if(typeof fd === 'string' && fd.indexOf('data:') === 0) return fd;
-      return (typeof d.fileData === 'string' && d.fileData.indexOf('data:') === 0) ? d.fileData : null;
+      if(typeof d.fileData === 'string' && d.fileData.indexOf('data:') === 0) return d.fileData;
+      // otherwise the server stored it under the document's own storage key
     }
     const result = await window.storage.get(meta.storageKey(a), true);
     if(result && result.value) return JSON.parse(result.value).fileData || null;
@@ -61783,6 +61820,295 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const overlay = document.getElementById('atdSessionRestoreOverlay');
     if(overlay) overlay.style.display = 'none';
   }
+})();
+</script>
+
+<script>
+/* ===== Photo ID camera scan (phones only) =====
+   Opens the rear camera with an ID-card guide box, crops to the box so the
+   background is not saved, optionally adds the back of the ID, and hands the
+   result to the normal <input type="file"> as one JPEG (so every existing
+   upload / preview / review path keeps working unchanged). Desktop and
+   browsers without camera support keep the plain file picker. */
+(function(){
+  'use strict';
+  var RATIO = 1.586;            // ID-1 card (85.6 x 54 mm)
+  var MAX_W = 1600;             // saved width cap (px)
+  var st = null;                // active session state
+
+  function camOk(){
+    try{
+      return !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia &&
+        window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    }catch(e){ return false; }
+  }
+
+  (function css(){
+    var s = document.createElement('style');
+    s.textContent = [
+      '#atdIdScan{position:fixed;inset:0;z-index:100000;display:none;font-family:inherit;color:var(--text,#1a1d24)}',
+      '#atdIdScan.on{display:block}',
+      '#atdIdScan .ids-dim{position:absolute;inset:0;background:rgba(0,0,0,.5)}',
+      '#atdIdScan .ids-sheet{position:absolute;left:0;right:0;bottom:0;background:var(--panel,#fff);border-radius:18px 18px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -8px 24px rgba(0,0,0,.25)}',
+      '#atdIdScan .ids-grab{width:36px;height:4px;background:var(--border,#d4d7de);border-radius:9px;margin:0 auto 10px}',
+      '#atdIdScan .ids-h{font-size:15px;font-weight:700;margin:0 0 6px}',
+      '#atdIdScan .ids-opt{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:12px 10px;border-radius:10px;font:inherit;font-size:14px;font-weight:600;color:inherit;cursor:pointer}',
+      '#atdIdScan .ids-opt small{display:block;font-weight:400;font-size:11.5px;color:var(--text-muted,#6b7280)}',
+      '#atdIdScan .ids-opt.p{background:var(--info-bg,#eef1ff);color:var(--info-text,#3f4fdc)}',
+      '#atdIdScan .ids-opt.p small{color:inherit;opacity:.8}',
+      '#atdIdScan .ids-opt svg{width:22px;height:22px;flex:none}',
+      '#atdIdScan .ids-cancel{justify-content:center;color:var(--text-muted,#6b7280)}',
+      '#atdIdScan .ids-cam{position:absolute;inset:0;background:#000;color:#fff;overflow:hidden}',
+      '#atdIdScan video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}',
+      '#atdIdScan .ids-frame{position:absolute;border-radius:12px;box-shadow:0 0 0 100vmax rgba(0,0,0,.62);pointer-events:none}',
+      '#atdIdScan .ids-frame i{position:absolute;width:26px;height:26px;border:3px solid #fff}',
+      '#atdIdScan .ids-frame i:nth-child(1){left:-2px;top:-2px;border-right:0;border-bottom:0;border-radius:12px 0 0 0}',
+      '#atdIdScan .ids-frame i:nth-child(2){right:-2px;top:-2px;border-left:0;border-bottom:0;border-radius:0 12px 0 0}',
+      '#atdIdScan .ids-frame i:nth-child(3){left:-2px;bottom:-2px;border-right:0;border-top:0;border-radius:0 0 0 12px}',
+      '#atdIdScan .ids-frame i:nth-child(4){right:-2px;bottom:-2px;border-left:0;border-top:0;border-radius:0 0 12px 0}',
+      '#atdIdScan .ids-frame.ok i{border-color:#4ade80}',
+      '#atdIdScan .ids-top{position:absolute;left:0;right:0;top:calc(14px + env(safe-area-inset-top));display:flex;justify-content:center}',
+      '#atdIdScan .ids-pill{background:rgba(0,0,0,.6);padding:6px 12px;border-radius:99px;font-size:12.5px;font-weight:600}',
+      '#atdIdScan .ids-pill.ok{background:rgba(21,128,61,.88)}',
+      '#atdIdScan .ids-x{position:absolute;right:14px;top:calc(12px + env(safe-area-inset-top));width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.2);border:0;color:#fff;font-size:18px;cursor:pointer}',
+      '#atdIdScan .ids-hint{position:absolute;left:16px;right:16px;text-align:center;font-size:13.5px;font-weight:600;text-shadow:0 1px 3px #000;line-height:1.5}',
+      '#atdIdScan .ids-hint span{display:block;font-weight:400;font-size:12px}',
+      '#atdIdScan .ids-bar{position:absolute;left:0;right:0;bottom:calc(20px + env(safe-area-inset-bottom));display:flex;justify-content:space-around;align-items:center}',
+      '#atdIdScan .ids-ci{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.2);border:0;color:#fff;font-size:17px;cursor:pointer}',
+      '#atdIdScan .ids-ci[hidden]{visibility:hidden;display:block}',
+      '#atdIdScan .ids-shut{width:66px;height:66px;border-radius:50%;border:4px solid #fff;background:transparent;padding:0;display:grid;place-items:center;cursor:pointer}',
+      '#atdIdScan .ids-shut b{width:50px;height:50px;border-radius:50%;background:#fff;display:block}',
+      '#atdIdScan .ids-file{position:absolute;left:0;right:0;display:flex;justify-content:center}',
+      '#atdIdScan .ids-file button{background:rgba(0,0,0,.5);color:#fff;border:0;border-radius:99px;padding:7px 13px;font:inherit;font-size:12px;cursor:pointer}',
+      '#atdIdScan .ids-page{position:absolute;inset:0;background:var(--bg,#fff);display:flex;flex-direction:column}',
+      '#atdIdScan .ids-pagebar{padding:calc(12px + env(safe-area-inset-top)) 14px 12px;text-align:center;font-weight:700;font-size:14.5px;border-bottom:1px solid var(--border,#e2e5ea)}',
+      '#atdIdScan .ids-body{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:12px}',
+      '#atdIdScan .ids-body img{width:100%;border-radius:10px;border:1px solid var(--border,#e2e5ea);display:block}',
+      '#atdIdScan .ids-lab{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted,#6b7280);margin-bottom:4px}',
+      '#atdIdScan .ids-chip{align-self:flex-start;font-size:12px;font-weight:600;border-radius:99px;padding:4px 10px;background:var(--green-tint,#eafaf0);color:var(--green,#15803d)}',
+      '#atdIdScan .ids-note{font-size:12.5px;color:var(--text-muted,#6b7280);line-height:1.5}',
+      '#atdIdScan .ids-acts{padding:12px 14px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--border,#e2e5ea)}',
+      '#atdIdScan .ids-btn{width:100%;padding:13px;border-radius:10px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;border:1.5px solid var(--border,#e2e5ea);background:var(--panel,#fff);color:var(--text,#1a1d24)}',
+      '#atdIdScan .ids-btn.p{background:var(--blue,#4338ca);border-color:var(--blue,#4338ca);color:#fff}',
+      '#atdIdScan .ids-btn.t{border:0;background:none;color:var(--text-muted,#6b7280);padding:8px}',
+      '#atdIdScan .ids-err{margin:auto 18px;text-align:center;font-size:14px;line-height:1.5}'
+    ].join('\n');
+    document.head.appendChild(s);
+  })();
+
+  function root(){
+    var el = document.getElementById('atdIdScan');
+    if(!el){ el = document.createElement('div'); el.id = 'atdIdScan'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true'); document.body.appendChild(el); }
+    return el;
+  }
+  function stopStream(){
+    if(st && st.stream){ try{ st.stream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} st.stream = null; }
+    if(st && st.timer){ clearInterval(st.timer); st.timer = null; }
+  }
+  function close(){
+    stopStream();
+    var el = document.getElementById('atdIdScan');
+    if(el){ el.className = ''; el.innerHTML = ''; }
+    window.removeEventListener('resize', layoutFrame);
+    st = null;
+  }
+  function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+
+  // ---- 1. choice sheet ----
+  function showSheet(){
+    var el = root(); el.className = 'on';
+    el.innerHTML =
+      '<div class="ids-dim" data-a="cancel"></div>' +
+      '<div class="ids-sheet"><div class="ids-grab"></div>' +
+      '<p class="ids-h">Add your Photo ID</p>' +
+      '<button type="button" class="ids-opt p" data-a="scan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg><span>Scan with camera<small>Fits the ID to a guide box — recommended</small></span></button>' +
+      '<button type="button" class="ids-opt" data-a="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg><span>Choose from gallery or files<small>Photo or PDF</small></span></button>' +
+      '<button type="button" class="ids-opt ids-cancel" data-a="cancel">Cancel</button></div>';
+  }
+
+  // ---- 2. camera ----
+  function showCamera(){
+    var el = root(); el.className = 'on';
+    var side = st.front ? 'back' : 'front';
+    el.innerHTML =
+      '<div class="ids-cam"><video playsinline muted autoplay></video>' +
+      '<div class="ids-frame"><i></i><i></i><i></i><i></i></div>' +
+      '<div class="ids-top"><span class="ids-pill" id="idsPill">Scan Photo ID · ' + side + '</span></div>' +
+      '<button type="button" class="ids-x" data-a="cancel" aria-label="Close">✕</button>' +
+      '<div class="ids-hint"><b>' + (st.front ? 'Flip your ID and place the back in the box' : 'Place your ID inside the box') + '</b><span>Fill the frame · avoid glare · keep it flat</span></div>' +
+      '<div class="ids-file"><button type="button" data-a="file">Can’t scan? Choose a file instead</button></div>' +
+      '<div class="ids-bar"><button type="button" class="ids-ci" id="idsTorch" data-a="torch" aria-label="Flash" hidden>⚡</button>' +
+      '<button type="button" class="ids-shut" data-a="shoot" aria-label="Take photo"><b></b></button>' +
+      '<button type="button" class="ids-ci" data-a="flip" aria-label="Switch camera">⟲</button></div></div>';
+    st.video = el.querySelector('video');
+    layoutFrame();
+    window.addEventListener('resize', layoutFrame);
+    startStream();
+  }
+  function layoutFrame(){
+    var el = document.getElementById('atdIdScan'); if(!el) return;
+    var fr = el.querySelector('.ids-frame'); if(!fr) return;
+    var W = window.innerWidth, H = window.innerHeight;
+    var w = Math.min(W * 0.88, (H * 0.5) * RATIO), h = w / RATIO;
+    var top = Math.max(70, (H - h) * 0.42);
+    fr.style.width = w + 'px'; fr.style.height = h + 'px';
+    fr.style.left = ((W - w) / 2) + 'px'; fr.style.top = top + 'px';
+    var hint = el.querySelector('.ids-hint'); if(hint) hint.style.top = (top + h + 18) + 'px';
+    var f = el.querySelector('.ids-file'); if(f) f.style.bottom = 'calc(110px + env(safe-area-inset-bottom))';
+  }
+  function startStream(){
+    stopStream();
+    var facing = st.facing || 'environment';
+    navigator.mediaDevices.getUserMedia({ audio:false, video:{ facingMode:{ ideal:facing }, width:{ ideal:1920 }, height:{ ideal:1080 } } })
+      .then(function(stream){
+        if(!st){ stream.getTracks().forEach(function(t){ t.stop(); }); return; }
+        st.stream = stream; st.video.srcObject = stream;
+        var p = st.video.play(); if(p && p.catch) p.catch(function(){});
+        try{
+          var tr = stream.getVideoTracks()[0], caps = tr.getCapabilities ? tr.getCapabilities() : {};
+          var tb = document.getElementById('idsTorch'); if(tb) tb.hidden = !(caps && caps.torch);
+          st.torch = false;
+        }catch(e){}
+        st.timer = setInterval(sharpCheck, 450);
+      })
+      .catch(function(err){ showError(err); });
+  }
+  function showError(err){
+    var el = root(); el.className = 'on';
+    var denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
+    el.innerHTML = '<div class="ids-page"><div class="ids-pagebar">Camera unavailable</div>' +
+      '<div class="ids-err">' + (denied ? 'Camera access is off. Allow it in your browser settings, or choose a file instead.' : 'We couldn’t start the camera. You can choose a file instead.') + '</div>' +
+      '<div class="ids-acts"><button type="button" class="ids-btn p" data-a="file">Choose a file</button><button type="button" class="ids-btn t" data-a="cancel">Cancel</button></div></div>';
+    stopStream();
+  }
+  // Lightweight "is there something sharp in the box" hint (not a gate).
+  function sharpCheck(){
+    try{
+      if(!st || !st.video || !st.video.videoWidth) return;
+      var el = document.getElementById('atdIdScan'), fr = el.querySelector('.ids-frame'); if(!fr) return;
+      var r = cropRect(); var c = st.probe || (st.probe = document.createElement('canvas'));
+      c.width = 64; c.height = Math.round(64 / RATIO);
+      var x = c.getContext('2d', { willReadFrequently:true });
+      x.drawImage(st.video, r.sx, r.sy, r.sw, r.sh, 0, 0, c.width, c.height);
+      var d = x.getImageData(0, 0, c.width, c.height).data, n = c.width * c.height, lum = new Array(n), i;
+      for(i = 0; i < n; i++) lum[i] = d[i*4] * .3 + d[i*4+1] * .59 + d[i*4+2] * .11;
+      var edge = 0, cnt = 0, y, xx;
+      for(y = 1; y < c.height - 1; y++) for(xx = 1; xx < c.width - 1; xx++){
+        var k = y * c.width + xx;
+        edge += Math.abs(lum[k+1] - lum[k-1]) + Math.abs(lum[k + c.width] - lum[k - c.width]); cnt++;
+      }
+      var ok = (edge / cnt) > 14;
+      fr.classList.toggle('ok', ok);
+      var pill = document.getElementById('idsPill');
+      if(pill){ pill.classList.toggle('ok', ok); pill.textContent = ok ? '✔ Looks sharp — tap the shutter' : 'Scan Photo ID · ' + (st.front ? 'back' : 'front'); }
+    }catch(e){}
+  }
+  // Box rectangle expressed in source-video pixels (video is object-fit:cover).
+  function cropRect(){
+    var v = st.video, vr = v.getBoundingClientRect();
+    var fr = document.querySelector('#atdIdScan .ids-frame').getBoundingClientRect();
+    var vw = v.videoWidth, vh = v.videoHeight;
+    var sc = Math.max(vr.width / vw, vr.height / vh);
+    var ox = (vw * sc - vr.width) / 2, oy = (vh * sc - vr.height) / 2;
+    var pad = 0.015; // tiny outward margin so edges of the card are not clipped
+    var px = fr.width * pad, py = fr.height * pad;
+    var sx = (fr.left - vr.left - px + ox) / sc, sy = (fr.top - vr.top - py + oy) / sc;
+    var sw = (fr.width + px * 2) / sc, sh = (fr.height + py * 2) / sc;
+    sx = Math.max(0, sx); sy = Math.max(0, sy);
+    sw = Math.min(vw - sx, sw); sh = Math.min(vh - sy, sh);
+    return { sx:sx, sy:sy, sw:sw, sh:sh };
+  }
+  function shoot(){
+    if(!st || !st.video || !st.video.videoWidth) return;
+    var r = cropRect(), w = Math.min(MAX_W, Math.round(r.sw)), h = Math.round(w * r.sh / r.sw);
+    var c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').drawImage(st.video, r.sx, r.sy, r.sw, r.sh, 0, 0, w, h);
+    stopStream();
+    if(st.front){ st.back = c; } else { st.front = c; }
+    showReview();
+  }
+
+  // ---- 3. review ----
+  function showReview(){
+    var el = root(); el.className = 'on';
+    var hasBack = !!st.back, body, acts, title;
+    if(hasBack){
+      title = 'Check your photo';
+      body = '<div><div class="ids-lab">Front</div><img alt="Front of ID" src="' + st.front.toDataURL('image/jpeg', .8) + '"></div>' +
+             '<div><div class="ids-lab">Back</div><img alt="Back of ID" src="' + st.back.toDataURL('image/jpeg', .8) + '"></div>' +
+             '<span class="ids-chip">✔ Front and back · saved as one file</span>' +
+             '<div class="ids-note">The officer sees both sides together as a single Photo ID.</div>';
+      acts = '<button type="button" class="ids-btn p" data-a="use">Use this photo</button><button type="button" class="ids-btn" data-a="retakeBack">Retake back</button>';
+    } else {
+      title = 'Check your photo · Front';
+      body = '<img alt="Front of ID" src="' + st.front.toDataURL('image/jpeg', .8) + '">' +
+             '<span class="ids-chip">✔ Front captured · cropped to the box</span>' +
+             '<div class="ids-note">Make sure the name and photo are sharp and nothing is cut off. Only the area inside the box is saved — the background is discarded.<br><br>Does your ID have information on the back? You can add it now. It is optional.</div>';
+      acts = '<button type="button" class="ids-btn p" data-a="addBack">Add back of ID</button><button type="button" class="ids-btn" data-a="use">Use front only</button><button type="button" class="ids-btn t" data-a="retakeFront">Retake front</button>';
+    }
+    el.innerHTML = '<div class="ids-page"><div class="ids-pagebar">' + title + '</div><div class="ids-body">' + body + '</div><div class="ids-acts">' + acts + '</div></div>';
+  }
+
+  // ---- 4. finish: one JPEG into the original <input type=file> ----
+  function finish(){
+    var out = st.front, input = st.input;
+    if(st.back){
+      var gap = 24, W = Math.max(st.front.width, st.back.width);
+      out = document.createElement('canvas'); out.width = W; out.height = st.front.height + gap + st.back.height;
+      var x = out.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, out.width, out.height);
+      x.drawImage(st.front, (W - st.front.width) / 2, 0);
+      x.drawImage(st.back, (W - st.back.width) / 2, st.front.height + gap);
+    }
+    out.toBlob(function(blob){
+      if(!blob){ showError({ name:'Error' }); return; }
+      var file = new File([blob], 'photo_id.jpg', { type:'image/jpeg', lastModified:Date.now() });
+      try{
+        var dt = new DataTransfer(); dt.items.add(file); input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles:true }));
+      }catch(e){ console.warn('[idScan] could not hand file to input', e); }
+      close();
+    }, 'image/jpeg', 0.9);
+  }
+
+  function pickFile(){
+    var input = st && st.input; close();
+    if(input){ st = { _guard:true }; input.click(); setTimeout(function(){ st = null; }, 600); }
+  }
+
+  document.addEventListener('click', function(ev){
+    var b = ev.target.closest && ev.target.closest('#atdIdScan [data-a]'); if(!b || !st) return;
+    var a = b.getAttribute('data-a');
+    if(a === 'cancel') return close();
+    if(a === 'file') return pickFile();
+    if(a === 'scan'){ st.front = null; st.back = null; return showCamera(); }
+    if(a === 'shoot') return shoot();
+    if(a === 'use') return finish();
+    if(a === 'addBack'){ st.addingBack = true; return showCamera(); }
+    if(a === 'retakeFront'){ st.front = null; st.back = null; return showCamera(); }
+    if(a === 'retakeBack'){ st.back = null; st.front = st.front; return showBackAgain(); }
+    if(a === 'flip'){ st.facing = (st.facing === 'user') ? 'environment' : 'user'; return startStream(); }
+    if(a === 'torch'){
+      try{
+        var tr = st.stream.getVideoTracks()[0]; st.torch = !st.torch;
+        tr.applyConstraints({ advanced:[{ torch:st.torch }] });
+      }catch(e){}
+    }
+  });
+  function showBackAgain(){ st.addingBack = true; showCamera(); }
+
+  // The camera screen labels the side from st.front/st.back; keep that simple:
+  // while adding a back, st.front exists and st.back doesn't, so "back" is shown.
+
+  window.atdIdScanPick = function(inputId, ev){
+    var input = document.getElementById(inputId); if(!input) return;
+    // A click that bubbles up from the <input> itself (after we call input.click()) must not reopen the sheet.
+    if(ev && ev.target && ev.target.tagName === 'INPUT') return;
+    if(st) return;
+    if(!camOk()){ input.click(); return; }
+    st = { input:input, facing:'environment' };
+    showSheet();
+  };
+  window.atdIdScanSupported = camOk;
 })();
 </script>
 
