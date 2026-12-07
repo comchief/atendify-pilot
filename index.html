@@ -10897,7 +10897,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             </div>
             <div style="overflow-x:auto;">
               <table>
-                <thead><tr><th>Application</th><th>Event</th><th>Issue</th><th>Status</th></tr></thead>
+                <thead><tr><th>Application</th><th>Issue</th><th>Status</th></tr></thead>
                 <tbody id="muni_ceoActionsBody"></tbody>
               </table>
             </div>
@@ -16644,7 +16644,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
               </div>
               <div style="overflow-x:auto;">
                 <table>
-                  <thead><tr><th>Application</th><th>Event</th><th>Issue</th><th>Status</th></tr></thead>
+                  <thead><tr><th>Application</th><th>Issue</th><th>Status</th></tr></thead>
                   <tbody id="jcfd_actionsBody"></tbody>
                 </table>
               </div>
@@ -21339,7 +21339,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     if(!body) return;
     const breached = jcfdDashSla.breached.slice(0, 8);
     if(!breached.length){
-      body.innerHTML = `<tr><td colspan="4" class="table-empty">Nothing needs your attention right now.</td></tr>`;
+      body.innerHTML = `<tr><td colspan="3" class="table-empty">Nothing needs your attention right now.</td></tr>`;
       return;
     }
     body.innerHTML = breached.map(r => {
@@ -21353,7 +21353,6 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       return `
         <tr>
           <td class="cell-primary"><a href="#" onclick="jcfd_openApplication(${atdJs(String(r.a.key))}); return false;">${acctEscapeHtml(jcfd_code(rec))}</a></td>
-          <td>${acctEscapeHtml(eventLabel)}</td>
           <td>${acctEscapeHtml(issue)}</td>
           <td><span class="badge ${sevBadge}">${severity}</span></td>
         </tr>`;
@@ -45993,7 +45992,7 @@ function muni_renderCeoActions(){
   if(!body) return;
   const breached = muniDashSlaResult.breached.slice(0, 8);
   if(!breached.length){
-    body.innerHTML = `<tr><td colspan="4" class="table-empty">Nothing needs your attention right now.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="3" class="table-empty">Nothing needs your attention right now.</td></tr>`;
     return;
   }
   body.innerHTML = breached.map(r => {
@@ -46006,7 +46005,6 @@ function muni_renderCeoActions(){
     return `
       <tr>
         <td class="cell-primary"><a href="#" onclick='muni_openAppModal(${atdJs(r.a.appNumber)}); return false;'>${muni_escapeHtml(r.a.appNumber)}</a></td>
-        <td>${muni_escapeHtml(eventLabel)}</td>
         <td>${muni_escapeHtml(issue)}</td>
         <td><span class="badge ${sevBadge}">${severity}</span></td>
       </tr>`;
