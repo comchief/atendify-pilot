@@ -47272,18 +47272,21 @@ async function muni_saveManualApplicationEdit(){
     });
     rec.manualNote = note;
 
-    // Required regulatory documents follow the event type; anything already uploaded is kept.
+    // Required regulatory documents follow the event type: only the new type's documents remain.
+    // A document that is also required by the new type keeps its upload and review status.
     if(eventType !== om.eventType){
       await loadFormElementsConfig();
       const et = ((formElementsConfig && formElementsConfig.eventTypes) || []).find(t => t.name === eventType);
       const wanted = et ? et.requiredDocuments.slice() : [];
-      const docs = Object.assign({}, rec.regulatoryDocuments || {});
-      Object.keys(docs).forEach(k => { if(wanted.indexOf(k) === -1 && !(docs[k] && docs[k].uploaded)) delete docs[k]; });
-      wanted.forEach(k => { if(!docs[k]) docs[k] = { uploaded: false, fileName: '', fileData: null, uploadedDate: '', status: 'Not Uploaded', officerNote: '' }; });
+      const prev = rec.regulatoryDocuments || {};
+      const docs = {};
+      const dropped = [];
+      Object.keys(prev).forEach(k => { if(wanted.indexOf(k) === -1 && prev[k] && prev[k].uploaded) dropped.push(k); });
+      wanted.forEach(k => { docs[k] = prev[k] || { uploaded: false, fileName: '', fileData: null, uploadedDate: '', status: 'Not Uploaded', officerNote: '' }; });
       rec.regulatoryDocuments = docs;
-      rec.regulatoryDocList = wanted.concat(Object.keys(docs).filter(k => wanted.indexOf(k) === -1));
-      try{ rec.requiredDocumentsSubmitted = rec.regulatoryDocList.length === 0 || muni_computeRequiredDocumentsSubmitted({ raw: rec, requiredDocumentsSubmitted: rec.requiredDocumentsSubmitted }); }catch(e){}
-      changes.push('required documents');
+      rec.regulatoryDocList = wanted;
+      try{ rec.requiredDocumentsSubmitted = wanted.length === 0 || muni_computeRequiredDocumentsSubmitted({ raw: rec, requiredDocumentsSubmitted: rec.requiredDocumentsSubmitted }); }catch(e){}
+      changes.push('required documents' + (dropped.length ? ` (removed uploaded: ${dropped.join(', ')})` : ''));
     }
 
     // Venue
