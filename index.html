@@ -12539,13 +12539,14 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       <label class="checkbox-row"><input type="checkbox" id="permView"> View applications</label>
       <label class="checkbox-row"><input type="checkbox" id="permPayment"> Verify / unverify payment received</label>
       <label class="checkbox-row"><input type="checkbox" id="permReview"> Review applications & recommend decision</label>
-      <label class="checkbox-row"><input type="checkbox" id="permApprove"> Approve or reject applications</label>
-      <label class="checkbox-row"><input type="checkbox" id="permApproveCapped"> Approve or reject applications with 500 or fewer expected patrons</label>
+      <label class="checkbox-row"><input type="checkbox" id="permApprove" onchange="muni_syncManualEntryPermRow()"> Approve or reject applications</label>
+      <label class="checkbox-row"><input type="checkbox" id="permApproveCapped" onchange="muni_syncManualEntryPermRow()"> Approve or reject applications with 500 or fewer expected patrons</label>
       <label class="checkbox-row"><input type="checkbox" id="permManageUsers"> Create users & assign roles</label>
       <label class="checkbox-row"><input type="checkbox" id="permManageVenues"> Manage venue database (accept/reject applicant-suggested venues)</label>
       <label class="checkbox-row"><input type="checkbox" id="permSpecialEvent"> View/review Special Event Applications</label>
       <label class="checkbox-row"><input type="checkbox" id="permAnnual"> View/review Annual Applications</label>
       <label class="checkbox-row hidden" id="permManualEntryRow"><input type="checkbox" id="permManualEntry"> Enter manual (walk-in) applications <span style="color:var(--text-muted); font-size:12px;">&nbsp;— Supervisor accounts only</span></label>
+      <label class="checkbox-row hidden" id="permOverrideDocsRow"><input type="checkbox" id="permOverrideDocs"> Override document requirements <span style="color:var(--text-muted); font-size:12px;">&nbsp;&mdash; waive a required document, with a reason. Needs permission to approve or reject applications (500 or fewer patrons, or all).</span></label>
     </div>
 
     <div class="field-group" id="userPasswordGroup">
@@ -12572,6 +12573,24 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
      the Supervisor uploads Photo ID/Event Flyer/Proof of Ownership from the
      application's own detail page (see muni_renderFixedDocRow's manual-entry
      branch) once they're on hand. -->
+<div class="modal-overlay hidden" id="docOverrideModal">
+  <div class="modal-box" style="max-width:520px;">
+    <h3>Override document requirement</h3>
+    <p class="modal-sub" id="docOverrideSub"></p>
+    <div class="info-banner warn" style="margin-bottom:14px;">Waiving this requirement counts it as satisfied. The application can move to approval without an upload. This is recorded under your name.</div>
+    <div class="field-group">
+      <label for="docOverrideReason">Reason for waiving (required)</label>
+      <textarea id="docOverrideReason" rows="3" placeholder="e.g. Certificate already on file; applicant is exempt under the Corporation's policy."></textarea>
+      <div class="field-hint" style="font-size:12px; color:var(--text-muted); margin-top:4px;">Visible to every officer who opens this application. Not shown to the applicant.</div>
+    </div>
+    <div id="docOverrideError" class="info-banner warn hidden"></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="muni_closeDocOverride()">Cancel</button>
+      <button class="btn btn-primary" id="docOverrideConfirmBtn" onclick="muni_confirmDocOverride()">Waive requirement</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay hidden" id="muniManualAppModal">
   <div class="modal-box modal-wide">
     <h3 id="manualAppModalTitle">New Manual Application (Walk-in)</h3>
@@ -40436,9 +40455,9 @@ const DEMO_PASSWORD = 'Password@123';
 // CEO opens deliberately, per Supervisor, from the Users screen. It only ever
 // takes effect on a Supervisor account (see muni_canEnterManualApplication()).
 const ROLE_DEFAULTS = {
-  CEO: { view: true, payment: true, review: true, approve: true, approveCapped: false, manageUsers: true, manageVenues: true, specialEvent: true, annual: true, manualEntry: false },
-  Accountant: { view: true, payment: true, review: false, approve: false, approveCapped: false, manageUsers: false, manageVenues: false, specialEvent: true, annual: true, manualEntry: false },
-  Supervisor: { view: true, payment: false, review: true, approve: false, approveCapped: false, manageUsers: false, manageVenues: true, specialEvent: true, annual: true, manualEntry: false }
+  CEO: { view: true, payment: true, review: true, approve: true, approveCapped: false, manageUsers: true, manageVenues: true, specialEvent: true, annual: true, manualEntry: false, overrideDocs: false },
+  Accountant: { view: true, payment: true, review: false, approve: false, approveCapped: false, manageUsers: false, manageVenues: false, specialEvent: true, annual: true, manualEntry: false, overrideDocs: false },
+  Supervisor: { view: true, payment: false, review: true, approve: false, approveCapped: false, manageUsers: false, manageVenues: true, specialEvent: true, annual: true, manualEntry: false, overrideDocs: false }
 };
 
 // ---------------- Subscription tiers (Municipal Corporation only, to
@@ -40687,8 +40706,14 @@ function muni_computeDocBreakdown(a, strict){
   const regDocs = (a.raw && a.raw.regulatoryDocuments) || a.regulatoryDocuments || null;
   const regDocList = (a.raw && a.raw.regulatoryDocList) || a.regulatoryDocList || null;
   const breakdown = [];
+  // Requirements waived by an authorised officer count as satisfied (third item = waived).
+  const docOv = (a.raw && a.raw.docOverrides) || a.docOverrides || {};
   if(regDocs && regDocList){
     regDocList.forEach(name => {
+      if(docOv[name] && name !== POLICE_APPROVAL_DOC_NAME && !muni_fireCertUsesOnlineFlow(a, name)){
+        breakdown.push([name, true, true]);
+        return;
+      }
       if(name === POLICE_APPROVAL_DOC_NAME){
         // When the CEO has switched OFF "Require the corresponding JCF Annual
         // Noise Abatement Permit to already be issued…", an Annual
@@ -40733,6 +40758,7 @@ function muni_computeDocBreakdown(a, strict){
     };
     Object.keys(fixedDocApplicability).forEach(key => {
       if(!fixedDocApplicability[key]) return;
+      if(docOv[key]){ breakdown.push([MUNI_FIXED_DOC_META[key].label, true, true]); return; }
       const d = muni_fixedDoc(rawForFixedDocs, key);
       const ok = strict ? d.status === 'Approved' : (d.status === 'Submitted' || d.status === 'Approved');
       breakdown.push([MUNI_FIXED_DOC_META[key].label, ok]);
@@ -40914,6 +40940,9 @@ function muni_enterShellAsUser(user){
   // CEO simply doesn't have it (the opposite default to specialEvent/annual).
   if(user && user.permissions && user.permissions.manualEntry === undefined){
     user.permissions.manualEntry = false;
+  }
+  if(user && user.permissions && user.permissions.overrideDocs === undefined){
+    user.permissions.overrideDocs = false;
   }
   currentUser = user;
   // MUNICIPALITIES only lists Active Municipal Corporations (see
@@ -46232,7 +46261,7 @@ function renderUsers(){
   }
 
   const roleBadge = { CEO: 'badge-blue', Accountant: 'badge-green', Supervisor: 'badge-purple' };
-  const permLabels = { view: 'View', payment: 'Verify payment', review: 'Review & recommend', approve: 'Approve/Reject', approveCapped: 'Approve/Reject (≤500 patrons)', manageUsers: 'Manage users', manageVenues: 'Manage venue database', specialEvent: 'Special Event apps', annual: 'Annual apps', manualEntry: 'Manual application entry' };
+  const permLabels = { view: 'View', payment: 'Verify payment', review: 'Review & recommend', approve: 'Approve/Reject', approveCapped: 'Approve/Reject (≤500 patrons)', overrideDocs: 'Override document requirements', manageUsers: 'Manage users', manageVenues: 'Manage venue database', specialEvent: 'Special Event apps', annual: 'Annual apps', manualEntry: 'Manual application entry' };
 
   body.innerHTML = list.map(u => {
     const perms = Object.keys(u.permissions).filter(k => u.permissions[k]).map(k => permLabels[k]).join(', ');
@@ -46278,6 +46307,7 @@ function applyRoleDefaults(){
   document.getElementById('permSpecialEvent').checked = !!defaults.specialEvent;
   document.getElementById('permAnnual').checked = !!defaults.annual;
   document.getElementById('permManualEntry').checked = !!defaults.manualEntry;
+  document.getElementById('permOverrideDocs').checked = !!defaults.overrideDocs;
   muni_syncManualEntryPermRow();
 }
 
@@ -46288,6 +46318,15 @@ function muni_syncManualEntryPermRow(){
   const row = document.getElementById('permManualEntryRow');
   const roleEl = document.getElementById('userRole');
   if(row && roleEl) row.classList.toggle('hidden', roleEl.value !== 'Supervisor');
+  // Override document requirements: Supervisor accounts that can approve/reject only.
+  const orow = document.getElementById('permOverrideDocsRow');
+  const obox = document.getElementById('permOverrideDocs');
+  if(orow && roleEl && obox){
+    orow.classList.toggle('hidden', roleEl.value !== 'Supervisor');
+    const canApprove = !!(document.getElementById('permApprove').checked || document.getElementById('permApproveCapped').checked);
+    obox.disabled = !canApprove;
+    if(!canApprove) obox.checked = false;
+  }
 }
 window.muni_syncManualEntryPermRow = muni_syncManualEntryPermRow;
 
@@ -46340,6 +46379,7 @@ function openUserModal(id){
     document.getElementById('permAnnual').checked = u.permissions.annual === undefined ? true : !!u.permissions.annual;
     // Absent means never granted: manual entry is opt-in (unlike the two above).
     document.getElementById('permManualEntry').checked = !!u.permissions.manualEntry;
+    document.getElementById('permOverrideDocs').checked = !!u.permissions.overrideDocs;
     muni_syncManualEntryPermRow();
     document.getElementById('userPassword').value = '';
     document.getElementById('userPassword').placeholder = 'Leave blank to keep current password';
@@ -46380,7 +46420,10 @@ async function saveUser(){
     specialEvent: document.getElementById('permSpecialEvent').checked,
     annual: document.getElementById('permAnnual').checked,
     // Only a Supervisor account can ever hold it, whatever the hidden checkbox says.
-    manualEntry: role === 'Supervisor' && document.getElementById('permManualEntry').checked
+    manualEntry: role === 'Supervisor' && document.getElementById('permManualEntry').checked,
+    // Supervisor accounts only, and only while they can approve or reject.
+    overrideDocs: role === 'Supervisor' && document.getElementById('permOverrideDocs').checked
+      && (document.getElementById('permApprove').checked || document.getElementById('permApproveCapped').checked)
   };
 
   if(!name || !email){
@@ -47388,6 +47431,91 @@ async function muni_saveManualApplicationEdit(){
 }
 window.muni_saveManualApplicationEdit = muni_saveManualApplicationEdit;
 
+// ==================== CEO / authorised-Supervisor document override (waive a requirement) ====================
+// Stored on the application as docOverrides[key] = { label, reason, by, at } (key = fixed slot such as
+// 'photoId'/'ownership'/'flier', or the regulatory document's name) and docOverrideLog (waive/undo history).
+function muni_docOverrideOf(r, key){ return (r && r.docOverrides && r.docOverrides[key]) || null; }
+function muni_canOverrideDocs(a){
+  if(!currentUser || !a || !a.raw) return false;
+  if(['Approved', 'Rejected', 'Withdrawn'].indexOf(a.status) !== -1) return false;
+  if(muni_paymentOnly()) return false;
+  if(currentUser.role === 'CEO') return true;
+  return currentUser.role === 'Supervisor' && hasPerm('overrideDocs') && (hasPerm('approve') || hasPerm('approveCapped'));
+}
+window.muni_canOverrideDocs = muni_canOverrideDocs;
+function muni_overrideNote(o){
+  const when = o.at ? new Date(o.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  return `<div class="cell-sub" style="color:#92580a;">Requirement waived by ${muni_escapeHtml((o.by && o.by.name) || 'staff')}${o.by && o.by.role ? ' (' + muni_escapeHtml(o.by.role) + ')' : ''}${when ? ' on ' + muni_escapeHtml(when) : ''}</div>
+          <div class="cell-sub">Reason: ${muni_escapeHtml(o.reason || '')}</div>`;
+}
+function muni_overrideBtn(a, key, label, ov, status){
+  if(!muni_canOverrideDocs(a)) return '';
+  if(ov) return `<button class="btn btn-sm" onclick='muni_undoDocOverride(${atdJs(key)}, ${atdJs(label)})'>Undo waiver</button>`;
+  if(status === 'Approved') return '';
+  return `<button class="btn btn-sm" style="border-color:#b45309; color:#b45309;" onclick='muni_openDocOverride(${atdJs(key)}, ${atdJs(label)})'>Override&hellip;</button>`;
+}
+let docOverrideCtx = null;
+function muni_openDocOverride(key, label){
+  const a = applications.find(x => x.id === activeAppId);
+  if(!muni_canOverrideDocs(a)){ muni_showToast("You don't have permission to override document requirements."); return; }
+  docOverrideCtx = { key, label };
+  document.getElementById('docOverrideSub').textContent = `${label} — Application ${a.appNumber}`;
+  document.getElementById('docOverrideReason').value = '';
+  document.getElementById('docOverrideError').classList.add('hidden');
+  document.getElementById('docOverrideModal').classList.remove('hidden');
+}
+function muni_closeDocOverride(){
+  document.getElementById('docOverrideModal').classList.add('hidden');
+  docOverrideCtx = null;
+}
+async function muni_confirmDocOverride(){
+  const ctx = docOverrideCtx; if(!ctx) return;
+  const reason = document.getElementById('docOverrideReason').value.trim();
+  const err = document.getElementById('docOverrideError');
+  if(reason.length < 5){ err.textContent = 'Please give a reason (at least a few words).'; err.classList.remove('hidden'); return; }
+  const btn = document.getElementById('docOverrideConfirmBtn'); btn.disabled = true;
+  try{
+    const ok = await muni_applyDocOverride(ctx.key, ctx.label, reason);
+    if(ok) muni_closeDocOverride();
+    else { err.textContent = 'Could not save. Please check your connection and try again.'; err.classList.remove('hidden'); }
+  } finally { btn.disabled = false; }
+}
+async function muni_undoDocOverride(key, label){
+  const a = applications.find(x => x.id === activeAppId);
+  if(!muni_canOverrideDocs(a)) return;
+  if(!(await window.atdConfirm(`Remove the waiver on "${label}"? The document will be required again.`))) return;
+  await muni_applyDocOverride(key, label, null);
+}
+async function muni_applyDocOverride(key, label, reason){
+  const a = applications.find(x => x.id === activeAppId);
+  if(!muni_canOverrideDocs(a)) return false;
+  const r = a.raw;
+  const prevOv = r.docOverrides, prevLog = r.docOverrideLog, prevReq = r.requiredDocumentsSubmitted, prevAReq = a.requiredDocumentsSubmitted;
+  const by = { id: currentUser.id, name: currentUser.name, email: currentUser.email, role: currentUser.role };
+  const at = new Date().toISOString();
+  r.docOverrides = Object.assign({}, prevOv || {});
+  if(reason) r.docOverrides[key] = { label, reason, by, at }; else delete r.docOverrides[key];
+  r.docOverrideLog = (Array.isArray(prevLog) ? prevLog : []).concat([{ at, by, action: reason ? 'waive' : 'undo', key, label, reason: reason || '' }]).slice(-100);
+  const computed = muni_computeRequiredDocumentsSubmitted(a);
+  r.requiredDocumentsSubmitted = computed; a.requiredDocumentsSubmitted = computed;
+  const ok = await persistIfFromStorage(a);
+  if(!ok){
+    r.docOverrides = prevOv; r.docOverrideLog = prevLog; r.requiredDocumentsSubmitted = prevReq; a.requiredDocumentsSubmitted = prevAReq;
+    return false;
+  }
+  if(window.atdLogAudit){
+    try{ await window.atdLogAudit({ portal: 'muni', actor: currentUser.email, actorRole: currentUser.role, action: reason ? 'document.override' : 'document.overrideUndo',
+      details: reason ? `Waived requirement "${label}" on application ${a.appNumber}: ${reason}` : `Removed the waiver on "${label}" for application ${a.appNumber}.`, muniId: currentUser.muniId }); }catch(e){}
+  }
+  muni_showToast(reason ? `"${label}" waived.` : `Waiver on "${label}" removed.`);
+  await renderAppDetail();
+  return true;
+}
+window.muni_openDocOverride = muni_openDocOverride;
+window.muni_closeDocOverride = muni_closeDocOverride;
+window.muni_confirmDocOverride = muni_confirmDocOverride;
+window.muni_undoDocOverride = muni_undoDocOverride;
+
 // ==================== Application detail page ====================
 function muni_openAppModal(id){
   activeAppId = id;
@@ -47770,7 +47898,8 @@ function renderSubmissionColumn(a){
     // documents can only ever have come from the applicant themself, so an
     // unset one just stays "Not yet uploaded" with a disabled View, exactly
     // as before this feature existed.
-    const canUploadManually = !d.uploaded && !naPending && !naAccepted && r.entrySource === 'manual' && hasPerm('review');
+    const ov = muni_docOverrideOf(r, key);
+    const canUploadManually = !ov && !d.uploaded && !naPending && !naAccepted && r.entrySource === 'manual' && hasPerm('review');
     const uploadCtl = canUploadManually ? `
           <input type="file" id="manualDocUpload_${key}" class="manual-doc-upload-input" onchange="muni_uploadFixedDoc('${key}', this)">
           <button class="btn btn-sm btn-primary" onclick="document.getElementById('manualDocUpload_${key}').click()">Upload</button>` : '';
@@ -47778,11 +47907,12 @@ function renderSubmissionColumn(a){
       <div class="doc-review-row">
         <div>
           <div class="cell-primary">${muni_escapeHtml(meta.label)}</div>
+          ${ov ? muni_overrideNote(ov) : ''}
           <div class="cell-sub">${d.uploaded ? muni_escapeHtml(fileName) : naPending ? 'Applicant declared this not applicable (manually entered venue)' : naAccepted ? 'Not applicable \u2014 accepted' : d.status === 'Rejected' && d.notApplicableDeclined ? 'Not-applicable answer rejected \u2014 waiting for the applicant to upload' : 'Not yet uploaded'}</div>
         </div>
         <div style="display:flex; align-items:center; gap:10px;">
-          <span class="badge ${statusClass}">${atdH(d.status)}</span>
-          <button class="btn btn-sm ${naPending ? 'btn-primary' : ''}" ${(d.uploaded || naPending || naAccepted) ? '' : 'disabled'} onclick="openFixedDocModal('${key}')">${naPending ? 'Review' : 'View'}</button>${uploadCtl}
+          ${ov ? '<span class="badge badge-amber">Waived</span>' : `<span class="badge ${statusClass}">${atdH(d.status)}</span>`}
+          <button class="btn btn-sm ${naPending && !ov ? 'btn-primary' : ''}" ${(d.uploaded || naPending || naAccepted) ? '' : 'disabled'} onclick="openFixedDocModal('${key}')">${naPending ? 'Review' : 'View'}</button>${uploadCtl}${muni_overrideBtn(a, key, meta.label, ov, d.status)}
         </div>
       </div>`;
   }
@@ -47875,7 +48005,8 @@ function renderSubmissionColumn(a){
       // muni_uploadRegulatoryDoc()), mirroring muni_renderFixedDocRow's own
       // canUploadManually pattern above. A normal applicant-submitted
       // application never shows this control.
-      const canUploadManually = !d.uploaded && d.status !== 'Not Applicable' && r.entrySource === 'manual' && hasPerm('review');
+      const regOv = muni_docOverrideOf(r, name);
+      const canUploadManually = !regOv && !d.uploaded && d.status !== 'Not Applicable' && r.entrySource === 'manual' && hasPerm('review');
       const regUploadInputId = `manualRegDocUpload_${docIdx}`;
       const regUploadCtl = canUploadManually ? `
           <input type="file" id="${regUploadInputId}" class="manual-doc-upload-input" onchange='muni_uploadRegulatoryDoc(${atdJs(name)}, this)'>
@@ -47884,11 +48015,12 @@ function renderSubmissionColumn(a){
         <div class="doc-review-row">
           <div>
             <div class="cell-primary">${muni_escapeHtml(name)}</div>
+            ${regOv ? muni_overrideNote(regOv) : ''}
             <div class="cell-sub">${d.uploaded ? `${muni_escapeHtml(d.fileName || 'Uploaded file')} · ${muni_escapeHtml(d.uploadedDate || '')}` : d.status === 'Not Applicable' ? 'Applicant declared: Not Applicable' : 'Not yet uploaded'}</div>
           </div>
           <div style="display:flex; align-items:center; gap:10px;">
-            <span class="badge ${statusClass}">${atdH(d.status)}</span>
-            <button class="btn btn-sm" ${canReview ? '' : 'disabled'} onclick='openDocModal(${atdJs(name)})'>View</button>${regUploadCtl}
+            ${regOv ? '<span class="badge badge-amber">Waived</span>' : `<span class="badge ${statusClass}">${atdH(d.status)}</span>`}
+            <button class="btn btn-sm" ${canReview ? '' : 'disabled'} onclick='openDocModal(${atdJs(name)})'>View</button>${regUploadCtl}${muni_overrideBtn(a, name, name, regOv, d.status)}
           </div>
         </div>`;
     });
@@ -48034,6 +48166,10 @@ function muni_buildApplicationTimeline(a){
   add(a.recommendationMadeAt, 'Municipal Corporation', `Recommendation recorded: ${muni_escapeHtml(a.recommendation || '—')}${a.recommendedBy ? ' (by ' + muni_escapeHtml(a.recommendedBy) + ')' : ''}.`);
   add(a.recommendationWithdrawalRequestedDate, 'Municipal Corporation', `Withdrawal of recommendation requested${a.recommendationWithdrawalRequestedBy ? ' by ' + muni_escapeHtml(a.recommendationWithdrawalRequestedBy) : ''}.`);
   add(a.recommendationCeoRejectedDate, 'Municipal Corporation (CEO)', `Recommendation rejected by the CEO${a.recommendationCeoRejectionReason ? ': ' + muni_escapeHtml(a.recommendationCeoRejectionReason) : ''}.`);
+  ((a.raw && a.raw.docOverrideLog) || []).forEach(e => add(e.at, 'Municipal Corporation' + (e.by && e.by.role ? ' (' + muni_escapeHtml(e.by.role) + ')' : ''),
+    e.action === 'waive'
+      ? `Requirement waived: ${muni_escapeHtml(e.label)} by ${muni_escapeHtml((e.by && e.by.name) || 'staff')} \u2014 "${muni_escapeHtml(e.reason || '')}".`
+      : `Waiver removed: ${muni_escapeHtml(e.label)} by ${muni_escapeHtml((e.by && e.by.name) || 'staff')}.`));
   add(a.decidedAt, 'Municipal Corporation (CEO)', `Final decision: ${muni_escapeHtml(a.status)}${a.finalDecision ? ' — ' + muni_escapeHtml(a.finalDecision) : ''}.`);
 
   // ---- Linked JCF Noise Abatement filing, if any ----
@@ -48348,7 +48484,9 @@ async function renderAppDetail(){
       <span>Venue approved <span class="cell-sub" style="display:block;">Manually checked by a Supervisor or CEO</span></span>
     </label>`;
   if(docBreakdown.length){
-    cardsHtml += `<div class="readback-row">Required docs: ${docBreakdown.map(([label,ok])=> `${muni_escapeHtml(label)} ${ok ? '✓' : '✗'}`).join(' · ')}</div>`;
+    cardsHtml += `<div class="readback-row">Required docs: ${docBreakdown.map(([label,ok,waived])=> `${muni_escapeHtml(label)} ${ok ? '✓' : '✗'}${waived ? ' <span style="color:#92580a;">(waived)</span>' : ''}`).join(' · ')}</div>`;
+    const wvCount = docBreakdown.filter(x => x[2]).length;
+    if(wvCount) cardsHtml += `<div class="readback-row" style="color:#92580a;">${wvCount} requirement${wvCount === 1 ? '' : 's'} waived by an authorised officer \u2014 see the reasons in the Uploaded Documents list.</div>`;
   } else if(regDocList){
     cardsHtml += `<div class="readback-row">No additional regulatory documents required for this application.</div>`;
   }
@@ -48404,6 +48542,7 @@ async function renderAppDetail(){
   // currently routed online) since the applicant's own Main Menu always
   // lets them optionally start this application regardless — see the
   // "Fire Safety Certificate (JFB)" Main Menu tab.
+  if(window.ATD_JFB_ENABLED !== false){ // JFB is switched off on the live site (see ATD_JFB_ENABLED): no JFB card
   cardsHtml += `<div class="official-card"><h4>JFB Approval Granted</h4>`;
   if(!a._linkedJfbAppChecked){
     cardsHtml += `<p class="col-desc">Checking for a linked JFB Fire Safety Certificate application…</p>`;
@@ -48436,6 +48575,7 @@ async function renderAppDetail(){
     }
   }
   cardsHtml += `</div>`;
+  } // end: JFB Approval Granted card
 
   // ---- Payment Verification card ----
   const licenseFeeReceipt = a.raw && a.raw.paymentReceipt;
