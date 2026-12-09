@@ -11350,6 +11350,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
           </div>
           <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; justify-content:flex-end;">
             <span id="muni_exportPdfHint" class="cell-sub"></span>
+            <button class="btn btn-sm hidden" id="muni_editManualBtn" onclick="muni_openManualAppEdit()">&#9998; Edit application</button>
             <button class="btn btn-sm" id="muni_exportPdfBtn" onclick="muni_exportApplicationPdf()" disabled>&#11015; Export as PDF</button>
             <span id="detailStatusBadge"></span>
           </div>
@@ -12573,8 +12574,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
      branch) once they're on hand. -->
 <div class="modal-overlay hidden" id="muniManualAppModal">
   <div class="modal-box modal-wide">
-    <h3>New Manual Application (Walk-in)</h3>
-    <p class="modal-sub">Create a Special Event application on behalf of a walk-in customer. This is tagged as a manual entry — you'll upload the required documents from the application's own page afterward.</p>
+    <h3 id="manualAppModalTitle">New Manual Application (Walk-in)</h3>
+    <p class="modal-sub" id="manualAppModalSub">Create a Special Event application on behalf of a walk-in customer. This is tagged as a manual entry — you'll upload the required documents from the application's own page afterward.</p>
 
     <div class="field-group">
       <label>Applicant type</label>
@@ -46522,11 +46523,18 @@ function muni_canEnterManualApplication(){
 }
 window.muni_canEnterManualApplication = muni_canEnterManualApplication;
 
-async function muni_openManualAppModal(){
+let muniManualEditCtx = null; // set only while an existing walk-in application is being edited
+async function muni_openManualAppModal(opts){
   if(!muni_canEnterManualApplication()){
     muni_showToast("Manual application entry isn't enabled for your account. Ask your CEO to turn it on for you.");
     return;
   }
+  muniManualEditCtx = (opts && opts.edit) || null;
+  document.getElementById('manualAppModalTitle').textContent = muniManualEditCtx ? `Edit Application ${muniManualEditCtx.appNumber}` : 'New Manual Application (Walk-in)';
+  document.getElementById('manualAppModalSub').textContent = muniManualEditCtx
+    ? 'Update the details of this walk-in application. Changes are saved on the application and recorded in its edit history.'
+    : "Create a Special Event application on behalf of a walk-in customer. This is tagged as a manual entry \u2014 you'll upload the required documents from the application's own page afterward.";
+  document.getElementById('muniManualAppSubmitBtn').textContent = muniManualEditCtx ? 'Save changes' : 'Create application';
   document.getElementById('manualAppFullName').value = '';
   document.getElementById('manualAppCompanyName').value = '';
   const individualRadio = document.querySelector('input[name="manualApplicantType"][value="Individual"]');
@@ -46578,6 +46586,7 @@ async function muni_openManualAppModal(){
 
   const venueSelect = document.getElementById('manualAppVenueSelect');
   const list = myVenues().filter(v => !v.pendingApproval && v.active !== false).sort((a,b)=>a.name.localeCompare(b.name));
+  venueSelect.disabled = false;
   venueSelect.value = '';
   venueSelect.innerHTML = '<option value="">+ Enter venue manually</option>' + list.map(v => `<option value="${atdH(v.id)}">${muni_escapeHtml(v.name)}</option>`).join('');
   document.getElementById('manualAppVenueManualFields').classList.remove('hidden');
@@ -46591,6 +46600,7 @@ window.muni_openManualAppModal = muni_openManualAppModal;
 
 function muni_closeManualAppModal(){
   document.getElementById('muniManualAppModal').classList.add('hidden');
+  muniManualEditCtx = null;
 }
 window.muni_closeManualAppModal = muni_closeManualAppModal;
 
@@ -46617,12 +46627,16 @@ window.muni_manualAppVenueChanged = muni_manualAppVenueChanged;
 // creating the application.
 let muniManualAppFeeCache = null;
 function muni_manualLateFeeAmount(){
+  // While editing, a late fee already assessed keeps the amount it was assessed at.
+  if(muniManualEditCtx && muniManualEditCtx.lateFee > 0) return muniManualEditCtx.lateFee;
   const v = formElementsConfig ? Number(formElementsConfig.lateFee) : 0;
   return (isFinite(v) && v > 0) ? v : 0;
 }
 async function muni_updateManualFeePreview(){
   const box = document.getElementById('manualAppFeePreview');
   if(!box) return;
+  const ectx = muniManualEditCtx;
+  if(ectx) muniManualAppFeeCache = ectx.applicationFee;
   if(muniManualAppFeeCache == null){
     const rec = await muni_loadMyAgencyRecord();
     muniManualAppFeeCache = (rec && rec.appFeeSpecial != null) ? rec.appFeeSpecial : 2500;
@@ -46633,18 +46647,25 @@ async function muni_updateManualFeePreview(){
   const lateAmt = muni_manualLateFeeAmount();
   const lateBox = document.getElementById('manualAppLateFee');
   if(lateBox){
-    lateBox.disabled = !(lateAmt > 0);
+    lateBox.disabled = !(lateAmt > 0) || !!(ectx && ectx.feesLocked);
     if(!(lateAmt > 0)) lateBox.checked = false;
+    if(ectx && ectx.feesLocked) lateBox.checked = ectx.lateFeeAssessed;
     document.getElementById('manualAppLateFeeLabel').textContent = lateAmt > 0 ? `Assess late fee (${muni_formatCurrency(lateAmt)})` : 'Assess late fee';
-    document.getElementById('manualAppLateFeeHint').textContent = lateAmt > 0
-      ? 'Adds the late fee set by your CEO to this applicant\u2019s total. It is part of the municipality\u2019s share.'
+    document.getElementById('manualAppLateFeeHint').textContent = (ectx && ectx.feesLocked)
+      ? 'Fees can no longer be changed because payment has already been verified.'
+      : lateAmt > 0
+      ? 'Check this box if the application is being submitted less than 10 days before the event, as required.'
       : 'Not available \u2014 your CEO hasn\u2019t set a late fee yet (Pricing > Walk-in late fee).';
   }
   const lateOn = !!(lateBox && lateBox.checked && lateAmt > 0);
   const row = (l, a, strong) => `<div class="cost-row"${strong ? ' style="font-weight:800;"' : ''}><span class="cost-label">${l}</span><span class="cost-amount">${a}</span></div>`;
   let rows = '', venueTotal = 0, note = '';
   const needsPatrons = !(parseInt(patrons, 10) >= 1);
-  if(picked){
+  if(ectx && (ectx.feesLocked || pickedId === '__keep')){
+    // Fees frozen (payment verified) or venue left as filed: show the stored venue fee.
+    venueTotal = ectx.venueCost;
+    rows += row(muni_escapeHtml(ectx.venueRowLabel || 'Venue fee'), muni_formatCurrency(venueTotal));
+  } else if(picked){
     const src = muni_venueSource(picked);
     if(src === 'card' && needsPatrons){ note = 'Enter the expected patrons to calculate the venue fee.'; }
     else{
@@ -46669,7 +46690,7 @@ async function muni_updateManualFeePreview(){
     (lateOn ? row('Late fee', muni_formatCurrency(lateAmt)) : '') +
     row('Atendify application fee', muni_formatCurrency(muniManualAppFeeCache)) +
     row('Total', muni_formatCurrency(muniManualAppFeeCache + venueTotal + (lateOn ? lateAmt : 0)), true) +
-    `<div style="font-size:12.5px; color:var(--text-muted); margin-top:8px;">Calculated from your Pricing settings. It updates as you change the patrons or venue.</div>`;
+    `<div style="font-size:12.5px; color:var(--text-muted); margin-top:8px;">${ectx && ectx.feesLocked ? 'Payment on this application has already been verified, so its fees are kept as filed.' : 'Calculated from your Pricing settings. It updates as you change the patrons or venue.'}</div>`;
 }
 window.muni_updateManualFeePreview = muni_updateManualFeePreview;
 
@@ -46807,6 +46828,7 @@ function muni_manualAppTrackingCode(){
 }
 
 async function muni_createManualApplication(){
+  if(muniManualEditCtx) return muni_saveManualApplicationEdit();
   const errorBox = document.getElementById('manualAppError');
   errorBox.classList.add('hidden');
   if(!muni_canEnterManualApplication()){
@@ -47112,6 +47134,256 @@ async function muni_createManualApplication(){
   }
 }
 window.muni_createManualApplication = muni_createManualApplication;
+
+// ==================== Edit a walk-in application after submission ====================
+function muni_canEditManualApplication(a){
+  return !!(a && a.raw && a.raw.entrySource === 'manual' && muni_canEnterManualApplication()
+    && ['Submitted', 'Payment Received', 'Processing', 'Pending Approval'].indexOf(a.status) !== -1 && !a.raw.permitGenerated);
+}
+window.muni_canEditManualApplication = muni_canEditManualApplication;
+function muni_manualFeesLocked(rec){
+  return !!(rec && (rec.paymentVerified || rec.applicationFeeCollectedByMuni || rec.applicationFeeVerified || rec.applicationFeeRemitted));
+}
+
+async function muni_openManualAppEdit(){
+  const a = applications.find(x => x.id === activeAppId);
+  if(!muni_canEditManualApplication(a)){ muni_showToast("This application can't be edited right now."); return; }
+  const r = a.raw, ap = r.applicant || {}, am = r.amusement || {}, v = r.venue || {}, c = r.costs || {};
+  const typed = !!c.venueIsNew;
+  await loadFormElementsConfig();
+  const ctx = {
+    appNumber: a.appNumber, typed,
+    feesLocked: muni_manualFeesLocked(r),
+    applicationFee: c.applicationFee || 0, venueCost: c.venueCost || 0,
+    lateFee: c.lateFee || 0, lateFeeAssessed: !!c.lateFeeAssessed,
+    venueRowLabel: c.venueTierLabel ? 'Venue fee — ' + c.venueTierLabel : (typed ? 'Venue fee' : (c.venueLabel || 'Venue fee'))
+  };
+  await muni_openManualAppModal({ edit: ctx });
+  const set = (id, val) => { const e = document.getElementById(id); if(e) e.value = (val == null ? '' : val); };
+  const isCompany = ap.type === 'Company';
+  const rad = document.querySelector(`input[name="manualApplicantType"][value="${isCompany ? 'Company' : 'Individual'}"]`);
+  if(rad) rad.checked = true;
+  muni_manualAppApplicantTypeChanged();
+  set(isCompany ? 'manualAppCompanyName' : 'manualAppFullName', ap.name);
+  set('manualAppTrn', ap.trn); set('manualAppPhone', ap.phone); set('manualAppEmail', ap.email);
+  set('manualAppHome', ap.home); set('manualAppDob', ap.dob); set('manualAppAge', ap.dob ? muni_calcAgeFromDob(ap.dob) : (ap.age || ''));
+  set('manualAppGender', ap.gender);
+  set('manualAppAddr1', ap.addr1); set('manualAppAddr2', ap.addr2); set('manualAppDistrict', ap.district);
+  set('manualAppParish', ap.parish || r.parish);
+  muniManualDirectors = (ap.directors || []).map(d => Object.assign({}, d));
+  muni_renderManualDirectors();
+  set('manualAppEventName', am.eventName); set('manualAppEventDate', am.eventDate);
+  const et = document.getElementById('manualAppEventType');
+  if(am.eventType && !Array.from(et.options).some(o => o.value === am.eventType)){
+    const o = document.createElement('option'); o.value = am.eventType; o.textContent = am.eventType; et.appendChild(o);
+  }
+  et.value = am.eventType || '';
+  set('manualAppPatrons', am.patrons);
+  const sec = document.querySelector(`input[name="manualPrivateSecurity"][value="${am.privateSecurity === 'Yes' ? 'Yes' : 'No'}"]`);
+  if(sec && am.privateSecurity) sec.checked = true;
+  muniManualSecurityRecords = (am.securityRecords || []).map(x => Object.assign({}, x));
+  muni_renderManualSecurityRecords();
+  muni_manualSecurityChanged();
+  // Venue: a typed-in (not yet registered) venue stays editable as text; a registered
+  // venue can be switched to another registered venue only.
+  const vs = document.getElementById('manualAppVenueSelect');
+  if(typed){
+    vs.innerHTML = '<option value="">Venue entered manually (not yet registered)</option>';
+    vs.value = ''; vs.disabled = true;
+    set('manualAppVenueName', v.name); set('manualAppVenueAddr1', v.addr1); set('manualAppVenueAddr2', v.addr2);
+    set('manualAppVenueDistrict', v.district); set('manualAppVenueCapacity', v.maxCap); set('manualAppVenueMaxParking', v.maxParking);
+    document.getElementById('manualAppVenueManualFields').classList.remove('hidden');
+  } else {
+    vs.disabled = false;
+    const opts = Array.from(vs.options).filter(o => o.value !== '');
+    vs.innerHTML = opts.map(o => `<option value="${o.value}">${o.textContent}</option>`).join('');
+    const match = (venues || []).find(x => x.name === (v.name || c.venueLabel) && String(x.muniId) === String(currentUser.muniId));
+    if(match && opts.some(o => o.value === String(match.id))) vs.value = String(match.id);
+    else { vs.insertAdjacentHTML('afterbegin', `<option value="__keep">${muni_escapeHtml(v.name || c.venueLabel || 'Current venue')} (as filed)</option>`); vs.value = '__keep'; }
+    document.getElementById('manualAppVenueManualFields').classList.add('hidden');
+  }
+  set('manualAppNote', r.manualNote);
+  document.getElementById('manualAppLateFee').checked = ctx.lateFeeAssessed;
+  muniManualAppFeeCache = ctx.applicationFee;
+  await muni_updateManualFeePreview();
+}
+window.muni_openManualAppEdit = muni_openManualAppEdit;
+
+async function muni_saveManualApplicationEdit(){
+  const ctx = muniManualEditCtx;
+  const errorBox = document.getElementById('manualAppError');
+  errorBox.classList.add('hidden');
+  const fail = m => { errorBox.textContent = m; errorBox.classList.remove('hidden'); };
+  if(!ctx) return;
+  if(!muni_canEnterManualApplication()) return fail("Manual application entry isn't enabled for your account.");
+  const val = id => { const e = document.getElementById(id); return e ? e.value : ''; };
+  const checkedType = document.querySelector('input[name="manualApplicantType"]:checked');
+  const isCompany = !!(checkedType && checkedType.value === 'Company');
+  const name = (isCompany ? val('manualAppCompanyName') : val('manualAppFullName')).trim();
+  const trn = val('manualAppTrn').trim(), phone = val('manualAppPhone').trim(), email = val('manualAppEmail').trim();
+  const home = isCompany ? '' : val('manualAppHome').trim();
+  const dob = isCompany ? '' : val('manualAppDob'), age = isCompany ? '' : val('manualAppAge'), gender = isCompany ? '' : val('manualAppGender');
+  const addr1 = val('manualAppAddr1').trim(), addr2 = val('manualAppAddr2').trim(), district = val('manualAppDistrict').trim(), parish = val('manualAppParish');
+  const eventName = val('manualAppEventName').trim(), eventDate = val('manualAppEventDate'), eventType = val('manualAppEventType'), patrons = val('manualAppPatrons');
+  const ps = document.querySelector('input[name="manualPrivateSecurity"]:checked');
+  const privateSecurity = ps ? ps.value : '';
+  const note = val('manualAppNote').trim();
+  if(!name || !phone || !addr1 || !district || !parish || !eventName || !eventDate || !eventType || !patrons)
+    return fail('Please complete every required field (name, phone, address, district, parish, event name, event date, event type, and expected patrons).');
+  if(isCompany && muniManualDirectors.length === 0) return fail('Please add at least one Company Director.');
+  if(privateSecurity === 'Yes' && muniManualSecurityRecords.length === 0) return fail('Please add at least one private security record, or select "No" if none was engaged.');
+  const venueSel = val('manualAppVenueSelect');
+  if(ctx.typed && !val('manualAppVenueName').trim()) return fail('Please enter a venue name.');
+  if(!window.storage) return fail("This environment doesn't support saving applications right now.");
+
+  const btn = document.getElementById('muniManualAppSubmitBtn');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try{
+    // Work from the freshest saved copy so nothing another officer or the applicant changed is overwritten.
+    const res = await window.storage.get(`application:${ctx.appNumber}`, true);
+    const rec = res && res.value ? JSON.parse(res.value) : null;
+    if(!rec) return fail('Could not load this application. Please try again.');
+    if(rec.entrySource !== 'manual' || ['Submitted', 'Payment Received', 'Processing', 'Pending Approval'].indexOf(rec.status || 'Submitted') === -1 || rec.permitGenerated)
+      return fail("This application can't be edited any more (its status has changed). Close this and refresh.");
+    const old = JSON.parse(JSON.stringify(rec));
+    const changes = [];
+    const chg = (label, a, b) => { if(String(a == null ? '' : a) !== String(b == null ? '' : b)) changes.push(label); };
+    const oa = old.applicant || {}, om = old.amusement || {}, ov = old.venue || {}, oc = old.costs || {};
+
+    chg('applicant name', oa.name, name); chg('applicant type', oa.type, isCompany ? 'Company' : 'Individual');
+    chg('TRN', oa.trn, trn); chg('phone', oa.phone, phone); chg('email', oa.email, email); chg('home phone', oa.home, home);
+    chg('date of birth', oa.dob, dob); chg('gender', oa.gender, gender);
+    chg('address', [oa.addr1, oa.addr2, oa.district, oa.parish].join('|'), [addr1, addr2, district, parish].join('|'));
+    chg('directors', JSON.stringify(oa.directors || []), JSON.stringify(isCompany ? muniManualDirectors : []));
+    chg('event name', om.eventName, eventName); chg('event date', om.eventDate, eventDate); chg('event type', om.eventType, eventType);
+    chg('expected patrons', om.patrons, patrons); chg('private security', om.privateSecurity, privateSecurity);
+    chg('security records', JSON.stringify(om.securityRecords || []), JSON.stringify(privateSecurity === 'Yes' ? muniManualSecurityRecords : []));
+    chg('internal note', old.manualNote, note);
+
+    rec.parish = parish;
+    if(!old.ownerEmail || old.ownerEmail === oa.email) rec.ownerEmail = email || null;
+    rec.applicant = Object.assign({}, rec.applicant, {
+      type: isCompany ? 'Company' : 'Individual', name, phone, home, email, trn, age, dob, gender, addr1, addr2, district, parish,
+      directors: isCompany ? muniManualDirectors.slice() : []
+    });
+    rec.amusement = Object.assign({}, rec.amusement, {
+      eventName, eventDate, eventType, patrons, privateSecurity,
+      securityRecords: privateSecurity === 'Yes' ? muniManualSecurityRecords.slice() : []
+    });
+    rec.manualNote = note;
+
+    // Required regulatory documents follow the event type; anything already uploaded is kept.
+    if(eventType !== om.eventType){
+      await loadFormElementsConfig();
+      const et = ((formElementsConfig && formElementsConfig.eventTypes) || []).find(t => t.name === eventType);
+      const wanted = et ? et.requiredDocuments.slice() : [];
+      const docs = Object.assign({}, rec.regulatoryDocuments || {});
+      Object.keys(docs).forEach(k => { if(wanted.indexOf(k) === -1 && !(docs[k] && docs[k].uploaded)) delete docs[k]; });
+      wanted.forEach(k => { if(!docs[k]) docs[k] = { uploaded: false, fileName: '', fileData: null, uploadedDate: '', status: 'Not Uploaded', officerNote: '' }; });
+      rec.regulatoryDocuments = docs;
+      rec.regulatoryDocList = wanted.concat(Object.keys(docs).filter(k => wanted.indexOf(k) === -1));
+      try{ rec.requiredDocumentsSubmitted = rec.regulatoryDocList.length === 0 || muni_computeRequiredDocumentsSubmitted({ raw: rec, requiredDocumentsSubmitted: rec.requiredDocumentsSubmitted }); }catch(e){}
+      changes.push('required documents');
+    }
+
+    // Venue
+    let venueName = ov.name, pickedVenue = null;
+    if(ctx.typed){
+      venueName = val('manualAppVenueName').trim();
+      const nv = { name: venueName, addr1: val('manualAppVenueAddr1').trim(), addr2: val('manualAppVenueAddr2').trim(), district: val('manualAppVenueDistrict').trim(),
+        maxCap: val('manualAppVenueCapacity'), maxParking: val('manualAppVenueMaxParking') };
+      chg('venue', [ov.name, ov.addr1, ov.addr2, ov.district, ov.maxCap, ov.maxParking].join('|'), [nv.name, nv.addr1, nv.addr2, nv.district, nv.maxCap, nv.maxParking].join('|'));
+      rec.venue = Object.assign({}, rec.venue, nv);
+      // keep the pending registry entry in step while it is still awaiting review
+      if(rec.venueRegistryVenueId){
+        try{
+          const vr = await window.storage.get(`venue:${rec.venueRegistryVenueId}`, true);
+          const vrec = vr && vr.value ? JSON.parse(vr.value) : null;
+          if(vrec && vrec.pendingApproval){
+            vrec.name = nv.name; vrec.streetName = [nv.addr1, nv.addr2].filter(Boolean).join(', '); vrec.district = nv.district;
+            vrec.maxCap = nv.maxCap || 0; vrec.maxParking = nv.maxParking || 0;
+            await window.storage.set(`venue:${rec.venueRegistryVenueId}`, JSON.stringify(vrec), true);
+            const lv = venues.find(x => x.id === rec.venueRegistryVenueId); if(lv) Object.assign(lv, vrec);
+          }
+        }catch(e){ /* best effort */ }
+      }
+    } else if(venueSel && venueSel !== '__keep'){
+      pickedVenue = venues.find(x => String(x.id) === venueSel);
+      if(pickedVenue){
+        venueName = pickedVenue.name;
+        chg('venue', ov.name, venueName);
+        rec.venue = Object.assign({}, rec.venue, {
+          name: pickedVenue.name, addr1: [pickedVenue.streetNumber, pickedVenue.streetName].filter(Boolean).join(' '), addr2: '',
+          district: pickedVenue.district || '', maxCap: pickedVenue.maxCap || '', maxParking: pickedVenue.maxParking || '',
+          ownerName: pickedVenue.ownerName || '', ownerAddress: pickedVenue.ownerAddress || '', ownerPhone: pickedVenue.ownerPhone || ''
+        });
+      }
+    }
+
+    // Fees: re-priced from the saved Pricing settings unless payment has already been verified.
+    const locked = muni_manualFeesLocked(rec);
+    const lateTick = !!(document.getElementById('manualAppLateFee') && document.getElementById('manualAppLateFee').checked);
+    if(!locked){
+      await loadFormElementsConfig();
+      let venueCost = oc.venueCost || 0, venueTierLabel = oc.venueTierLabel || '', venueBand = oc.venueBand || null;
+      if(ctx.typed){
+        const mf = muni_manualVenueFee(patrons);
+        if(mf.usesCard && !(parseInt(patrons, 10) >= 1)) return fail('Please enter the expected number of patrons (1 or more) — the venue fee depends on it.');
+        venueCost = mf.total; venueTierLabel = mf.band ? mf.band.label : '';
+        venueBand = mf.band ? { label: mf.band.label, price: mf.bandFee, inspection: mf.inspection } : null;
+      } else if(pickedVenue){
+        if(muni_venueSource(pickedVenue) === 'card' && !(parseInt(patrons, 10) >= 1)) return fail('Please enter the expected number of patrons (1 or more) — the venue fee depends on it.');
+        venueCost = muni_resolveVenueCost(pickedVenue, patrons); venueTierLabel = muni_venueTierLabel(pickedVenue, patrons);
+        venueBand = muni_venueSource(pickedVenue) === 'card' ? { label: venueTierLabel, price: venueCost, inspection: 0 } : null;
+      }
+      const lateAmt = ctx.lateFee > 0 ? ctx.lateFee : muni_manualLateFeeAmount();
+      const lateFeeAssessed = lateTick && lateAmt > 0;
+      const lateFee = lateFeeAssessed ? lateAmt : 0;
+      const applicationFee = oc.applicationFee || 0;
+      const total = applicationFee + venueCost + lateFee + (oc.adTotal || 0);
+      rec.costs = Object.assign({}, rec.costs, { applicationFee, venueCost, venueLabel: venueName, venueTierLabel, venueBand, lateFee, lateFeeAssessed, total });
+      rec.paymentAmount = total;
+      if(venueCost !== (oc.venueCost || 0)) changes.push('venue fee');
+      if(lateFeeAssessed !== !!oc.lateFeeAssessed) changes.push(lateFeeAssessed ? 'late fee added' : 'late fee removed');
+    } else {
+      rec.costs = Object.assign({}, rec.costs, { venueLabel: venueName });
+    }
+
+    // Same watch-list check as a new entry, when the TRN was changed.
+    const nTrn = String(trn || '').replace(/\D/g, ''), oTrn = String(oa.trn || '').replace(/\D/g, '');
+    if(nTrn && nTrn !== oTrn && window.atdCheckWatchlistFlag && rec.status !== 'Rejected'){
+      const flag = await window.atdCheckWatchlistFlag(nTrn);
+      if(flag){
+        rec.status = 'Rejected'; rec.recommendation = 'Recommend Reject';
+        rec.recommendedBy = `Auto-rejected: watch list match (${isCompany ? 'Company' : 'Applicant'} ${flag.fullName}).`;
+        rec.finalDecision = window.atdWatchlistRejectionMessage ? window.atdWatchlistRejectionMessage(isCompany ? 'Company' : 'Applicant', flag) : 'Watch list match.';
+        changes.push('watch list match - application rejected');
+      }
+    }
+
+    if(!changes.length){ muni_closeManualAppModal(); muni_showToast('No changes to save.'); return; }
+    rec.editHistory = (Array.isArray(rec.editHistory) ? rec.editHistory : []).concat([{
+      at: new Date().toISOString(),
+      by: { id: currentUser.id, name: currentUser.name, email: currentUser.email, role: currentUser.role },
+      changes
+    }]).slice(-50);
+    await window.storage.set(`application:${ctx.appNumber}`, JSON.stringify(rec), true);
+    if(window.atdLogAudit){
+      try{ await window.atdLogAudit({ portal: 'muni', actor: currentUser.email, actorRole: currentUser.role, action: 'application.manualEdit',
+        details: `Edited manual application ${ctx.appNumber}: ${changes.join(', ')}.`, muniId: currentUser.muniId }); }catch(e){}
+    }
+    muni_closeManualAppModal();
+    muni_showToast(`Application ${ctx.appNumber} updated.`);
+    await loadSubmittedApplications(true);
+    await renderAppDetail();
+  } catch(err){
+    fail('Could not save your changes. Please check your connection and try again.');
+  } finally{
+    btn.disabled = false;
+    btn.textContent = muniManualEditCtx ? 'Save changes' : 'Create application';
+  }
+}
+window.muni_saveManualApplicationEdit = muni_saveManualApplicationEdit;
 
 // ==================== Application detail page ====================
 function muni_openAppModal(id){
@@ -47835,6 +48107,9 @@ async function renderAppDetail(){
   document.getElementById('detailAppSub').textContent = `${a.applicant} · Submitted ${a.submitted}${muni_paymentOnly() ? '' : ' · Tracking Code: ' + (a.trackingCode || '—')}`;
   document.getElementById('detailStatusBadge').innerHTML = muni_statusBadge(a.status);
   muni_refreshExportButton(a);
+  { const eb = document.getElementById('muni_editManualBtn'); if(eb) eb.classList.toggle('hidden', !muni_canEditManualApplication(a));
+    const eh = a.raw && a.raw.editHistory && a.raw.editHistory.length ? a.raw.editHistory[a.raw.editHistory.length - 1] : null;
+    if(eh) document.getElementById('detailAppSub').textContent += ` \u00b7 Last edited ${String(eh.at || '').slice(0,10)} by ${(eh.by && eh.by.name) || 'staff'}`; }
   // Keep the reference number visible in the sticky topbar too, so it
   // stays on screen even after the officer scrolls down into the
   // Official Use cards while reviewing. The tracking code rides along here
