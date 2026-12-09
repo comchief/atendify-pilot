@@ -11750,6 +11750,15 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       </div>
 
       <div class="panel">
+        <div class="panel-head"><h2 style="font-size:18px;">Walk-in late fee</h2></div>
+        <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 14px;">When staff enter a walk-in application, they can tick &ldquo;Assess late fee&rdquo; to add this flat amount to what the applicant pays. It is part of this municipality&rsquo;s share and is not passed on to Atendify. Leave it at 0 to switch the option off.</p>
+        <div class="field-group" style="max-width:220px; margin-bottom:0;">
+          <label for="pricing_lateFee">Late fee (JMD)</label>
+          <input type="number" id="pricing_lateFee" min="0" step="0.01" placeholder="e.g. 2000" oninput="pricing_input()">
+        </div>
+      </div>
+
+      <div class="panel">
         <div class="panel-head"><h2 style="font-size:18px;">Annual License &mdash; Capacity Band Fees</h2></div>
         <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 18px;">The License Fee charged on an Annual application depends on the applicant's Registration of Use (Grounds Only / Building Only / Grounds and Building) and which capacity band their entered capacity falls into. Set the fee for each of the 9 combinations below. Saved together with the rest of this page.</p>
 
@@ -12750,6 +12759,12 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       <textarea id="manualAppNote" rows="2" placeholder="Anything useful for your records — not shown to the applicant."></textarea>
     </div>
 
+    <div id="manualAppLateFeeRow" style="margin:16px 0 0; padding:12px 16px; border:1px solid var(--border-color); border-radius:8px;">
+      <label style="display:flex; gap:10px; align-items:flex-start; cursor:pointer; margin:0; font-weight:600;">
+        <input type="checkbox" id="manualAppLateFee" onchange="muni_updateManualFeePreview()" style="margin-top:3px; width:auto;">
+        <span><span id="manualAppLateFeeLabel">Assess late fee</span><span id="manualAppLateFeeHint" style="display:block; font-size:12.5px; font-weight:400; color:var(--text-muted); margin-top:2px;"></span></span>
+      </label>
+    </div>
     <div class="panel" id="manualAppFeePreview" style="margin:16px 0; padding:16px 18px;"></div>
 
     <div id="manualAppError" class="info-banner warn hidden"></div>
@@ -42058,7 +42073,8 @@ function defaultFormElements(){
     ],
     venueInspectionFee: DEFAULT_VENUE_INSPECTION_FEE,
     annualCapacityFees: defaultAnnualCapacityFees(),
-    patronPricing: { enabled: false, includeInspection: true, bands: [] }
+    patronPricing: { enabled: false, includeInspection: true, bands: [] },
+    lateFee: 0
   };
 }
 
@@ -42084,6 +42100,8 @@ async function loadFormElementsConfig(){
           formElementsConfig.venueInspectionFee = DEFAULT_VENUE_INSPECTION_FEE;
         }
         formElementsConfig.patronPricing = muni_normalizePatronPricing(formElementsConfig.patronPricing);
+        // Walk-in late fee: absent on older records, which means "not offered".
+        { const lf = Number(formElementsConfig.lateFee); formElementsConfig.lateFee = (isFinite(lf) && lf > 0) ? Math.round(lf * 100) / 100 : 0; }
         // A record saved before Annual Capacity Band Fees became
         // configurable here won't carry this field yet (or may carry a
         // partial/corrupt shape) — fall back to $0 per band/category rather
@@ -42156,6 +42174,7 @@ async function renderPricingPage(){
     enabled: !!c.enabled,
     includeInspection: c.includeInspection !== false,
     inspectionFee: String(formElementsConfig.venueInspectionFee),
+    lateFee: String(formElementsConfig.lateFee || 0),
     bands: c.bands && c.bands.length ? c.bands.map(b => ({ to: b.to == null ? '' : String(b.to), price: String(b.price) })) : pricing_defaultDraftBands()
   };
   pricing_paint();
@@ -42167,6 +42186,7 @@ function pricing_paint(){
   document.getElementById('pricing_enabled').checked = d.enabled;
   document.getElementById('pricing_includeInspection').checked = d.includeInspection;
   document.getElementById('pricing_inspectionFee').value = d.inspectionFee;
+  document.getElementById('pricing_lateFee').value = d.lateFee;
   const rows = document.getElementById('pricing_rows');
   const n = d.bands.length;
   rows.innerHTML = d.bands.map((b, i) => {
@@ -42186,6 +42206,7 @@ function pricing_readDom(){
   d.enabled = document.getElementById('pricing_enabled').checked;
   d.includeInspection = document.getElementById('pricing_includeInspection').checked;
   d.inspectionFee = document.getElementById('pricing_inspectionFee').value;
+  d.lateFee = document.getElementById('pricing_lateFee').value;
   d.bands.forEach((b, i) => {
     const t = document.getElementById(`pricing_to_${i}`); if(t) b.to = t.value;
     const pr = document.getElementById(`pricing_price_${i}`); if(pr) b.price = pr.value;
@@ -42196,6 +42217,8 @@ function pricing_validate(){
   const d = pricingDraft;
   const fee = parseFloat(d.inspectionFee);
   if(d.inspectionFee === '' || isNaN(fee) || fee < 0) return { error: 'Enter a valid, non-negative inspection fee.' };
+  const lateFee = d.lateFee === '' ? 0 : parseFloat(d.lateFee);
+  if(isNaN(lateFee) || lateFee < 0) return { error: 'Enter a valid late fee of 0 or more (0 switches the late fee off).' };
   if(!d.bands.length) return { error: 'Add at least one band.' };
   let from = 1;
   for(let i = 0; i < d.bands.length; i++){
@@ -42210,7 +42233,7 @@ function pricing_validate(){
   }
   const card = muni_normalizePatronPricing({ enabled: d.enabled, includeInspection: d.includeInspection, bands: d.bands.map(b => ({ to: b.to, price: b.price })) });
   if(!card.bands.length) return { error: 'The rate card is not valid.' };
-  return { card, fee: Math.round(fee * 100) / 100 };
+  return { card, fee: Math.round(fee * 100) / 100, lateFee: Math.round(lateFee * 100) / 100 };
 }
 function pricing_refreshDerived(){
   const d = pricingDraft; if(!d) return;
@@ -42259,13 +42282,15 @@ async function pricing_save(){
   formElementsConfig.patronPricing = v.card;
   formElementsConfig.venueInspectionFee = v.fee;
   formElementsConfig.annualCapacityFees = cf.fees;
+  const beforeLateFee = formElementsConfig.lateFee || 0;
+  formElementsConfig.lateFee = v.lateFee;
   pricing_hideError();
   await persistFormElementsConfig();
   if(window.atdLogAudit){
     try{
       const ranges = v.card.bands.map((b, i) => `Band ${i + 1} ${muni_patronRangeText(b)}: ${muni_formatCurrency(b.price)}`).join('; ');
       await window.atdLogAudit({ portal: 'muni', actor: currentUser.email, actorRole: currentUser.role, action: 'pricing.updated',
-        details: `Pricing saved. Patron-range pricing ${v.card.enabled ? 'on' : 'off'} for manually typed venues (${ranges}); venue inspection fee ${muni_formatCurrency(v.fee)}${v.card.enabled ? (v.card.includeInspection ? ', added on top of the band price' : ', not added on top of the band price') : ''}; Annual License capacity band fees saved.`,
+        details: `Pricing saved. Patron-range pricing ${v.card.enabled ? 'on' : 'off'} for manually typed venues (${ranges}); venue inspection fee ${muni_formatCurrency(v.fee)}${v.card.enabled ? (v.card.includeInspection ? ', added on top of the band price' : ', not added on top of the band price') : ''}; Annual License capacity band fees saved.; walk-in late fee ${v.lateFee > 0 ? muni_formatCurrency(v.lateFee) : 'off'}${beforeLateFee !== v.lateFee ? ' (was ' + (beforeLateFee > 0 ? muni_formatCurrency(beforeLateFee) : 'off') + ')' : ''}`,
         muniId: currentUser.muniId });
     }catch(e){}
   }
@@ -42427,7 +42452,8 @@ async function resetFormElementsToDefault(){
   const keep = formElementsConfig ? {
     venueInspectionFee: formElementsConfig.venueInspectionFee,
     annualCapacityFees: formElementsConfig.annualCapacityFees,
-    patronPricing: formElementsConfig.patronPricing
+    patronPricing: formElementsConfig.patronPricing,
+    lateFee: formElementsConfig.lateFee
   } : null;
   formElementsConfig = defaultFormElements();
   if(keep){
@@ -46558,6 +46584,7 @@ async function muni_openManualAppModal(){
 
   document.getElementById('muniManualAppModal').classList.remove('hidden');
   muniManualAppFeeCache = null;
+  { const lc = document.getElementById('manualAppLateFee'); if(lc) lc.checked = false; }
   muni_updateManualFeePreview();
 }
 window.muni_openManualAppModal = muni_openManualAppModal;
@@ -46589,6 +46616,10 @@ window.muni_manualAppVenueChanged = muni_manualAppVenueChanged;
 // muni_createManualApplication() saves, so staff see the price before
 // creating the application.
 let muniManualAppFeeCache = null;
+function muni_manualLateFeeAmount(){
+  const v = formElementsConfig ? Number(formElementsConfig.lateFee) : 0;
+  return (isFinite(v) && v > 0) ? v : 0;
+}
 async function muni_updateManualFeePreview(){
   const box = document.getElementById('manualAppFeePreview');
   if(!box) return;
@@ -46599,6 +46630,17 @@ async function muni_updateManualFeePreview(){
   const patrons = document.getElementById('manualAppPatrons').value;
   const pickedId = document.getElementById('manualAppVenueSelect').value;
   const picked = pickedId ? venues.find(v => v.id === pickedId) : null;
+  const lateAmt = muni_manualLateFeeAmount();
+  const lateBox = document.getElementById('manualAppLateFee');
+  if(lateBox){
+    lateBox.disabled = !(lateAmt > 0);
+    if(!(lateAmt > 0)) lateBox.checked = false;
+    document.getElementById('manualAppLateFeeLabel').textContent = lateAmt > 0 ? `Assess late fee (${muni_formatCurrency(lateAmt)})` : 'Assess late fee';
+    document.getElementById('manualAppLateFeeHint').textContent = lateAmt > 0
+      ? 'Adds the late fee set by your CEO to this applicant\u2019s total. It is part of the municipality\u2019s share.'
+      : 'Not available \u2014 your CEO hasn\u2019t set a late fee yet (Pricing > Walk-in late fee).';
+  }
+  const lateOn = !!(lateBox && lateBox.checked && lateAmt > 0);
   const row = (l, a, strong) => `<div class="cost-row"${strong ? ' style="font-weight:800;"' : ''}><span class="cost-label">${l}</span><span class="cost-amount">${a}</span></div>`;
   let rows = '', venueTotal = 0, note = '';
   const needsPatrons = !(parseInt(patrons, 10) >= 1);
@@ -46624,8 +46666,9 @@ async function muni_updateManualFeePreview(){
     return;
   }
   box.innerHTML = `<div style="font-size:13px; font-weight:800; margin-bottom:8px;">Fee preview</div>` + rows +
+    (lateOn ? row('Late fee', muni_formatCurrency(lateAmt)) : '') +
     row('Atendify application fee', muni_formatCurrency(muniManualAppFeeCache)) +
-    row('Total', muni_formatCurrency(muniManualAppFeeCache + venueTotal), true) +
+    row('Total', muni_formatCurrency(muniManualAppFeeCache + venueTotal + (lateOn ? lateAmt : 0)), true) +
     `<div style="font-size:12.5px; color:var(--text-muted); margin-top:8px;">Calculated from your Pricing settings. It updates as you change the patrons or venue.</div>`;
 }
 window.muni_updateManualFeePreview = muni_updateManualFeePreview;
@@ -46855,6 +46898,11 @@ async function muni_createManualApplication(){
     return;
   }
   const venueCost = pickedVenue ? muni_resolveVenueCost(pickedVenue, patrons) : manualFee.total;
+  // Late fee: only if the box is ticked AND the CEO's amount is still set
+  // (re-read just above), so a stale tick can never charge an unset fee.
+  const lateFeeAmt = muni_manualLateFeeAmount();
+  const lateFeeAssessed = !!(document.getElementById('manualAppLateFee') && document.getElementById('manualAppLateFee').checked && lateFeeAmt > 0);
+  const lateFee = lateFeeAssessed ? lateFeeAmt : 0;
   const venueTierLabel = pickedVenue ? muni_venueTierLabel(pickedVenue, patrons) : (manualFee.band ? manualFee.band.label : '');
   // The rate-card band actually charged, saved on the application so later
   // edits to the card never change a filed application.
@@ -46912,7 +46960,7 @@ async function muni_createManualApplication(){
       parish,
       status: watchlistHit ? 'Rejected' : 'Submitted',
       submittedDate: new Date().toISOString().slice(0,10),
-      paymentAmount: applicationFee + venueCost,
+      paymentAmount: applicationFee + venueCost + lateFee,
       applicationFeePaid: false,
       applicationFeePayment: { method: '', referenceNumber: '', fileName: '', uploadedDate: '' },
       applicationFeeVerified: false,
@@ -46988,7 +47036,7 @@ async function muni_createManualApplication(){
       },
       costs: {
         applicationFee, venueCost, venueLabel: venueName, venueIsNew, venueTierLabel, venueBand,
-        adTotal: 0, total: applicationFee + venueCost,
+        adTotal: 0, lateFee, lateFeeAssessed, total: applicationFee + venueCost + lateFee,
         promoApplied: false, promoCode: '', promoName: '', promoAppliesTo: '', promoDiscount: 0, promotionId: null
       },
       venueRegistryStatus: venueIsNew ? 'pending' : '',
@@ -47648,6 +47696,7 @@ function renderSubmissionColumn(a){
       html += detailRow(`Additional location — ${muni_escapeHtml(ev.name)} (${muni_escapeHtml(muni_extraVenueDayText(ev))})`, label);
     });
     html += detailRow('Advertisement total', muni_formatCurrency(r.costs.adTotal));
+    if(r.costs.lateFee > 0) html += detailRow('Late fee (walk-in)', muni_formatCurrency(r.costs.lateFee));
   }
   html += `<div class="detail-row" style="border-top:1px solid var(--border-color); margin-top:2px; padding-top:10px;"><div class="dr-label"><strong>Payable to ${muni_escapeHtml(myMunicipalityName())}</strong></div><div class="dr-value"><strong>${muni_formatCurrency(municipalAmount)}</strong>${municipalFeeTag}</div></div>`;
   html += detailRow('Total (incl. Atendify fee)', muni_formatCurrency(r.costs.total));
@@ -50404,6 +50453,7 @@ async function muni_buildExportModel(a, progress){
       costRows.push(T(`Additional location — ${ev.name} (${muni_extraVenueDayText(ev)})`, label));
     });
     costRows.push(T('Advertisement total', fmtMoney(costs.adTotal)));
+    if(costs.lateFee > 0) costRows.push(T('Late fee (walk-in)', fmtMoney(costs.lateFee)));
   }
   costRows.push(T(`Payable to ${myMunicipalityName()}`, `${fmtMoney((costs.total || 0) - (costs.applicationFee || 0))} — ${a.paymentVerified ? 'Paid (verified)' : 'Unpaid'}`, a.paymentVerified ? 'good' : 'bad'));
   costRows.push(T('Total (incl. Atendify fee)', fmtMoney(costs.total)));
