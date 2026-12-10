@@ -8525,6 +8525,21 @@
     const d = window.atdEventDays(am);
     return d.length ? d[d.length - 1].date : ((am && am.eventDate) || '');
   };
+  // Auto-expiry: a Special Event application that was never decided (not
+  // Approved / Rejected / Withdrawn) is treated as Expired once the last day
+  // of the event is before today. Computed on the fly so it needs no job and
+  // is identical in the Municipal, JCF and Admin portals; the stored status is
+  // never rewritten by this. Annual filings have no event day, so never expire.
+  window.atdAutoExpired = function(status, lastDateIso, variant){
+    if(variant === 'Annual') return false;
+    const st = String(status || 'Submitted');
+    if(st === 'Approved' || st === 'Rejected' || st === 'Withdrawn' || st === 'Expired') return false;
+    const d = String(lastDateIso || '').slice(0, 10);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+    const n = new Date();
+    const today = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0');
+    return d < today;
+  };
   // "2026-12-15" for one day, "2026-12-15 to 2026-12-17 (3 days)" for several.
   window.atdEventDateSummary = function(am){
     const d = window.atdEventDays(am);
@@ -21125,7 +21140,20 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   // Walk-ins have their own tracking code; online filings use the POA's.
   function jcfd_trackCode(rec){ return (rec && (rec.trackingCode || rec.linkedTrackingCode)) || ''; }
 
+  // Last day of the event on a JCF filing (multi-day: the final day).
+  function jcfd_lastEventDate(rec){
+    const eo = (rec && rec.eventOverview) || {};
+    let last = String(eo.dateOfEvent || '').slice(0, 10);
+    ((rec && rec.eventDays) || []).forEach(d => { if(d && d.date && String(d.date).slice(0, 10) > last) last = String(d.date).slice(0, 10); });
+    return last;
+  }
+  // Event over and no decision made: shown as Expired (never saved over rec.status).
+  function jcfd_isExpired(rec){
+    if(!rec || (rec.pendingSignature && rec.pendingSignature.permit) || rec.permitGenerated) return false;
+    return window.atdAutoExpired(rec.status, jcfd_lastEventDate(rec), rec.formVariant);
+  }
   function jcfd_statusBadge(rec){
+    if(jcfd_isExpired(rec)) return '<span class="badge badge-red">Expired</span>';
     // a flagged filing waiting for the promoter's visit to Divisional HQ carries a small extra chip
     if(rec.status !== 'Approved' && rec.status !== 'Rejected' && jcfd_esBlocksApproval(rec)){
       return jcfd_statusBadgeBase(rec) + ' <span class="badge badge-red" title="Enhanced Security Required: the promoter has not yet visited Divisional HQ" style="margin-left:4px;">Security visit</span>';
@@ -21740,7 +21768,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   // the two never drift out of sync. `rowDot` is the same "needs attention"
   // marker function jcfd_renderApplications already built (see its own
   // comment) -- pass a no-op (() => '') to render without it.
-  const jcfdStatusOf = a => atdGrp.ranked(jcfd_statusBadgeLabel(a.rec), ['Submitted', 'Assigned', 'Processing', 'Under Review', 'Approved', 'Rejected']);
+  const jcfdStatusOf = a => atdGrp.ranked(jcfd_statusBadgeLabel(a.rec), ['Submitted', 'Assigned', 'Processing', 'Under Review', 'Approved', 'Rejected', 'Expired']);
   const jcfdSpecialGroupers = () => [
     { id: 'status', label: 'Status', of: jcfdStatusOf },
     { id: 'month', label: 'Month', of: a => atdGrp.month(a.rec.submittedDate) },
@@ -24227,6 +24255,13 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       if(jcfd_esBlocksApproval(rec)) missingChecklistItems.push('Enhanced Security is required: the promoter has not yet visited Divisional HQ (visit not confirmed)');
       const isDecided = rec.status === 'Approved' || rec.status === 'Rejected';
       const isAwaiting = !!(rec.pendingSignature && rec.pendingSignature.permit);
+      if(jcfd_isExpired(rec)){
+        html += `<div class="official-card">
+        <h4>Final Decision</h4>
+        <p class="col-desc">Current status: <strong>Expired</strong></p>
+        <div class="status-banner bad" style="margin-top:8px;">The event date has passed and no decision was made, so this application has expired. It can no longer be approved or rejected.</div>
+      </div>`;
+      } else
       html += `<div class="official-card">
         <h4>Final Decision</h4>
         <p class="col-desc">Current status: <strong>${acctEscapeHtml(rec.status)}</strong>${rec.permitGenerated ? ' · Permit issued (' + acctEscapeHtml(rec.permit ? rec.permit.number : '') + ')' : ''}</p>
@@ -24676,6 +24711,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   async function jcfd_approve(){
     const rec = await jcfd_getActiveApp();
     if(!rec) return;
+    if(jcfd_isExpired(rec)){ jcfd_showToast('The event date has passed, so this application has expired and can no longer be approved or rejected.'); return; }
     if(!jcfd_canDecideApp(rec)){
       jcfd_showToast("You don't have permission to approve or reject this application.");
       return;
@@ -24709,6 +24745,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   async function jcfd_reject(){
     const rec = await jcfd_getActiveApp();
     if(!rec) return;
+    if(jcfd_isExpired(rec)){ jcfd_showToast('The event date has passed, so this application has expired and can no longer be approved or rejected.'); return; }
     if(!jcfd_canDecideApp(rec)){
       jcfd_showToast("You don't have permission to approve or reject this application.");
       return;
@@ -26036,6 +26073,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   // Kept in sync with jcfd_statusBadge()'s own real-status reading — see its
   // comment for the full lifecycle this reflects.
   function jcfd_statusBadgeLabel(rec){
+    if(jcfd_isExpired(rec)) return 'Expired';
     if(rec.status === 'Approved') return 'Approved';
     if(rec.status === 'Rejected') return 'Rejected';
     if(rec.status === 'Processing') return 'Processing';
@@ -27173,6 +27211,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   async function jcfd_openApproveModal(){
     const rec = await jcfd_getActiveApp();
     if(!rec) return;
+    if(jcfd_isExpired(rec)){ jcfd_showToast('The event date has passed, so this application has expired and can no longer be approved or rejected.'); return; }
     if(!jcfd_canDecideApp(rec)){
       jcfd_showToast("You don't have permission to approve and issue permits.");
       return;
@@ -27241,6 +27280,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
   async function jcfd_confirmApprove(){
     const recForVariantCheck = await jcfd_getActiveApp();
+    if(jcfd_isExpired(recForVariantCheck)){ jcfd_showToast('The event date has passed, so this application has expired and can no longer be approved or rejected.'); return; }
     const isAnnualApprove = !!(recForVariantCheck && recForVariantCheck.formVariant === 'Annual');
     const expiryDate = document.getElementById('jcfd_approveExpiryDate').value;
     const expiryTime = document.getElementById('jcfd_approveExpiryTime').value;
@@ -46655,6 +46695,11 @@ window.muni_calcAgeFromDob = muni_calcAgeFromDob;
 // Who may enter an application manually: a Supervisor account whose CEO has
 // switched on the "Enter manual (walk-in) applications" permission. Both
 // conditions are required; neither alone is enough.
+// Editing an existing walk-in is open to the CEO as well as to a Supervisor
+// who has the walk-in permission. Creating one stays with the Supervisor.
+function muni_canEditManualEntries(){
+  return muni_canEnterManualApplication() || !!(currentUser && currentUser.role === 'CEO');
+}
 function muni_canEnterManualApplication(){
   return !!(currentUser && currentUser.role === 'Supervisor' && currentUser.permissions && currentUser.permissions.manualEntry === true);
 }
@@ -46662,7 +46707,7 @@ window.muni_canEnterManualApplication = muni_canEnterManualApplication;
 
 let muniManualEditCtx = null; // set only while an existing walk-in application is being edited
 async function muni_openManualAppModal(opts){
-  if(!muni_canEnterManualApplication()){
+  if(!((opts && opts.edit) ? muni_canEditManualEntries() : muni_canEnterManualApplication())){
     muni_showToast("Manual application entry isn't enabled for your account. Ask your CEO to turn it on for you.");
     return;
   }
@@ -47274,7 +47319,7 @@ window.muni_createManualApplication = muni_createManualApplication;
 
 // ==================== Edit a walk-in application after submission ====================
 function muni_canEditManualApplication(a){
-  return !!(a && a.raw && a.raw.entrySource === 'manual' && muni_canEnterManualApplication()
+  return !!(a && a.raw && a.raw.entrySource === 'manual' && muni_canEditManualEntries()
     && ['Submitted', 'Payment Received', 'Processing', 'Pending Approval'].indexOf(a.status) !== -1 && !a.raw.permitGenerated);
 }
 window.muni_canEditManualApplication = muni_canEditManualApplication;
@@ -47352,7 +47397,7 @@ async function muni_saveManualApplicationEdit(){
   errorBox.classList.add('hidden');
   const fail = m => { errorBox.textContent = m; errorBox.classList.remove('hidden'); };
   if(!ctx) return;
-  if(!muni_canEnterManualApplication()) return fail("Manual application entry isn't enabled for your account.");
+  if(!muni_canEditManualEntries()) return fail("Manual application entry isn't enabled for your account.");
   const val = id => { const e = document.getElementById(id); return e ? e.value : ''; };
   const checkedType = document.querySelector('input[name="manualApplicantType"]:checked');
   const isCompany = !!(checkedType && checkedType.value === 'Company');
@@ -49838,7 +49883,7 @@ async function persistIfFromStorage(a){
     return false;
   }
   try{
-    a.raw.status = a.status;
+    a.raw.status = (a.autoExpired && a.status === 'Expired') ? (a.rawStatus || a.raw.status) : a.status;
     a.raw.paymentVerified = a.paymentVerified;
     a.raw.paymentReceiptNumber = a.paymentReceiptNumber || '';
     a.raw.paymentNotes = a.paymentNotes || '';
@@ -50372,6 +50417,7 @@ async function documentAdditionalPayment(idx){
 
 function advanceStatus(newStatus){
   const a = applications.find(a => a.id === activeAppId);
+  if(a && a.autoExpired){ muni_showToast('The event date has passed, so this application has expired and can no longer be moved forward, approved or rejected.'); return; }
   a.status = newStatus;
   muni_showToast(`${a.appNumber} moved to ${newStatus}.`);
   persistIfFromStorage(a);
@@ -50810,6 +50856,7 @@ function muni_confirmApproveDialog(a){
 
 async function setFinalStatus(status){
   const a = applications.find(a => a.id === activeAppId);
+  if(a && a.autoExpired){ muni_showToast('The event date has passed, so this application has expired and can no longer be moved forward, approved or rejected.'); return; }
 
   if(!muni_canDecideApp(a)){
     muni_showToast("You don't have permission to approve or reject this application.");
@@ -51432,7 +51479,11 @@ async function loadSubmittedApplications(silent, btnId){
         // Multi-day events: last day and number of days (date above is Day 1).
         endDate: isAnnual ? '' : (window.atdEventLastDate(rec.amusement) || rec.amusement.eventDate || ''),
         dayCount: isAnnual ? 0 : (rec.amusement.dayCount || 1),
-        status: rec.status || 'Submitted',
+        status: window.atdAutoExpired(rec.status || 'Submitted', isAnnual ? '' : (window.atdEventLastDate(rec.amusement) || rec.amusement.eventDate || ''), isAnnual ? 'Annual' : '') ? 'Expired' : (rec.status || 'Submitted'),
+        // The status actually stored; 'Expired' above is worked out from the
+        // event date and must never be saved back over it.
+        rawStatus: rec.status || 'Submitted',
+        autoExpired: window.atdAutoExpired(rec.status || 'Submitted', isAnnual ? '' : (window.atdEventLastDate(rec.amusement) || rec.amusement.eventDate || ''), isAnnual ? 'Annual' : ''),
         submitted: rec.submittedDate || '',
         paymentAmount: (rec.costs && rec.costs.total) || 0,
         paymentVerified: !!rec.paymentVerified,
@@ -52017,7 +52068,8 @@ async function admin_loadApplications(){
         // Multi-day events: last day and number of days (date above is Day 1).
         endDate: isAnnual ? '' : (window.atdEventLastDate(rec.amusement) || rec.amusement.eventDate || ''),
         dayCount: isAnnual ? 0 : (rec.amusement.dayCount || 1),
-          status: rec.status || 'Submitted',
+          // Event over with no decision: shown as Expired (worked out from the date, never saved).
+          status: window.atdAutoExpired(rec.status || 'Submitted', isAnnual ? '' : (window.atdEventLastDate(rec.amusement) || rec.amusement.eventDate || ''), isAnnual ? 'Annual' : '') ? 'Expired' : (rec.status || 'Submitted'),
           submitted: rec.submittedDate || '',
           paymentAmount: (rec.costs && rec.costs.total) || 0,
           // The APPLICATION_FEE portion of costs.total — this is Atendify's
