@@ -24303,7 +24303,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       } else if(rec.permitGenerated && rec.permit && rec.signedPermit){
         jcfdPrintArea.innerHTML = '';
       } else if(rec.permitGenerated && rec.permit){
-        jcfdPrintArea.innerHTML = jcfd_buildPermitDocHtml(rec.permit, jcfdCachedSignature, undefined, jcfdCachedCrest);
+        jcfdPrintArea.innerHTML = jcfd_buildPermitDocHtml(jcfd_permitWithVenue(rec, rec.permit), jcfdCachedSignature, undefined, jcfdCachedCrest);
         // Always rebuild from the app number rather than trusting the
         // stored qrData — permits issued before the www-domain fix have a
         // stale/wrong domain baked into that stored value, and this way
@@ -27333,6 +27333,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       applicantAddress: [eo.addr1, eo.addr2, eo.district, eo.parish].filter(Boolean).join(', ') || 'N/A',
       eventName: eo.eventName || '',
       eventDate: eo.dateOfEvent || '',
+      venueName: (rec.venueInfo && rec.venueInfo.venueName) || '',
+      venueAddress: (rec.venueInfo && rec.venueInfo.venueAddress) || '',
       // Every day the permit covers (empty for a single day). Each carries the
       // venue it is held at; a day with no venue of its own is held at the
       // filing's main venue.
@@ -27508,12 +27510,15 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     // Multi-day: name every day (with its venue and event type) so the permit
     // visibly covers each one, and say the end time applies to each day.
     const isMultiDay = !!(p.eventDays && p.eventDays.length > 1);
+    // Where the event is held, placed straight after the date (single-day events).
+    const locationText = [p.venueName, p.venueAddress].map(v => String(v || '').trim()).filter(Boolean).join(', ');
+    const locationClause = (!isMultiDay && locationText) ? ` at <strong>${acctEscapeHtml(locationText.toUpperCase())}</strong>` : '';
     const eventClause = isMultiDay
       ? `${p.eventName ? ' to host event "<strong>' + acctEscapeHtml(p.eventName.toUpperCase()) + '</strong>"' : ' for an event'}, to be held over <strong>${p.eventDays.length} days</strong>: ` +
         p.eventDays.map(d => `<strong>${acctEscapeHtml(jcfd_formatLongDate(d.date))}</strong>${d.venueName ? ' at <strong>' + acctEscapeHtml(d.venueName.toUpperCase()) + '</strong>' : ''}${(d.eventType || (d.eventName && d.eventName !== p.eventName)) ? ' (' + acctEscapeHtml([d.eventType, d.eventName !== p.eventName ? d.eventName : ''].filter(Boolean).join(' — ')) + ')' : ''}`).join('; ')
       : p.eventName
-      ? ` to host event "<strong>${acctEscapeHtml(p.eventName.toUpperCase())}</strong>" on the <strong>${acctEscapeHtml(jcfd_formatLongDate(p.eventDate))}</strong>`
-      : ` for an event on the <strong>${acctEscapeHtml(jcfd_formatLongDate(p.eventDate))}</strong>`;
+      ? ` to host event "<strong>${acctEscapeHtml(p.eventName.toUpperCase())}</strong>" on the <strong>${acctEscapeHtml(jcfd_formatLongDate(p.eventDate))}</strong>${locationClause}`
+      : ` for an event on the <strong>${acctEscapeHtml(jcfd_formatLongDate(p.eventDate))}</strong>${locationClause}`;
 
     return `
       <div class="permit-doc">
@@ -27566,8 +27571,15 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   // memory only (never saved back), and jcfd_buildPermitDocHtml() then shows it
   // instead of the generated layout. Every place that shows a JCF permit goes
   // through the builder, so each one is switched by calling this helper first.
+  // Permits issued before the venue was printed on them do not carry it; take it from the application.
+  function jcfd_permitWithVenue(rec, p){
+    if(!p || !rec || p.permitTypeLabel === 'ANNUAL' || p.venueName || p.venueAddress) return p;
+    const vi = rec.venueInfo || {};
+    if(!vi.venueName && !vi.venueAddress) return p;
+    return Object.assign({}, p, { venueName: vi.venueName || '', venueAddress: vi.venueAddress || '' });
+  }
   async function jcfd_permitForDisplay(rec){
-    if(!rec || !rec.permit || !rec.signedPermit) return rec ? rec.permit : null;
+    if(!rec || !rec.permit || !rec.signedPermit) return rec ? jcfd_permitWithVenue(rec, rec.permit) : null;
     const meta = rec.signedPermit || {};
     try{
       let sp = null;
@@ -27589,7 +27601,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
           uploadedBy: sp.uploadedBy || meta.uploadedBy || '', uploadedAt: sp.uploadedAt || meta.uploadedAt || '' } });
       }
     } catch(e){ /* fall through to the "could not load" view */ }
-    return Object.assign({}, rec.permit, { _signed: { fileData: '', fileName: meta.fileName || '', uploadedBy: meta.uploadedBy || '', uploadedAt: meta.uploadedAt || '' } });
+    return Object.assign({}, jcfd_permitWithVenue(rec, rec.permit), { _signed: { fileData: '', fileName: meta.fileName || '', uploadedBy: meta.uploadedBy || '', uploadedAt: meta.uploadedAt || '' } });
   }
   window.jcfd_permitForDisplay = jcfd_permitForDisplay;
 
@@ -57145,6 +57157,8 @@ const ADMIN_SAMPLE_JCF_PERMIT = {
   parish: 'Kingston',
   eventName: 'Sample Beach Party',
   eventDate: '2026-12-15',
+  venueName: 'Sample Beach Club',
+  venueAddress: '5 Beach Road, Negril, Westmoreland',
   expiresTime12: '11:00 PM',
   issuedDate: admin_todayIso(),
   expiresDate: '2026-12-16',
