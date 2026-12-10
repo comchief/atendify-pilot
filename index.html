@@ -37537,7 +37537,7 @@ async function mmGoView(view, opts){
 
   // Blur/lock every other section until the Application Fee has been paid
   const overlay = document.getElementById('mmLockOverlay');
-  const locked = view !== 'payment' && !currentAppRecord.applicationFeePaid;
+  const locked = view !== 'payment' && !mmAppFeeSettled(currentAppRecord);
   targetView.classList.toggle('mm-blur', locked);
   overlay.classList.toggle('show', locked);
 
@@ -37665,7 +37665,24 @@ async function loadAtendifyBankInfoInto(targetId){
   }
 }
 
+// A walk-in (manual entry) customer pays ONE combined payment at the Municipal
+// Corporation counter, covering the municipality's fee and Atendify's application
+// fee. The applicant never pays online, so applicationFeePaid stays false; the
+// Accountant's "Verify Payment" sets paymentVerified / applicationFeeCollectedByMuni
+// instead. Treat that as the application fee being settled so nothing here asks
+// the applicant to pay again or keeps the other tabs locked.
+function mmCounterPaid(r){
+  return !!(r && r.entrySource === 'manual' && (r.paymentVerified || r.applicationFeeCollectedByMuni));
+}
+function mmAppFeeSettled(r){
+  return !!(r && (r.applicationFeePaid || mmCounterPaid(r)));
+}
 function getPaymentStage(r){
+  if(r.entrySource === 'manual'){
+    if(!mmCounterPaid(r)) return 'counter';
+    const pendingAdd = (r.additionalPaymentRequests || []).filter(req => req.status === 'Pending');
+    return pendingAdd.length ? 'additional' : 'completed';
+  }
   if(!r.applicationFeePaid) return 'applicationFee';
   const licenseFeeSubmitted = !!(r.paymentReceipt && r.paymentReceipt.fileName);
   if(!licenseFeeSubmitted) return 'licenseFee';
@@ -37675,7 +37692,11 @@ function getPaymentStage(r){
 }
 
 function renderPayStepper(stage){
-  const stages = [
+  const stages = (currentAppRecord && currentAppRecord.entrySource === 'manual') ? [
+    { key: 'counter', label: 'Pay at the Municipal Corporation' },
+    { key: 'additional', label: 'Pay Additional (If required)' },
+    { key: 'completed', label: 'Completed' }
+  ] : [
     { key: 'applicationFee', label: 'Pay Application Fee' },
     { key: 'licenseFee', label: 'Pay License Fee' },
     { key: 'additional', label: 'Pay Additional (If required)' },
@@ -37741,6 +37762,22 @@ async function renderMmPaymentStage(){
   renderPayStepper(stage);
   const body = document.getElementById('payStageBody');
 
+  if(stage === 'counter'){
+    const c = r.costs || {};
+    body.innerHTML = `
+      <div class="info-banner" style="margin-bottom:20px; display:block;">
+        This application was entered for you at ${poa_escapeHtml(r.municipalityName)}. Payment is made in person at the Municipal Corporation, as one payment covering everything below. Once the Accountant records your payment, the rest of this application unlocks here.
+      </div>
+      <div class="pay-amount-box">
+        <div class="pay-amount-label">Total to pay at ${poa_escapeHtml(r.municipalityName)}</div>
+        <div class="pay-amount-value">${poa_formatCurrency(c.total || 0)}</div>
+      </div>
+      <div class="review-row"><div class="rr-label">Atendify application fee${c.applicationFeeWaived > 0 ? ' (after a waiver of ' + poa_formatCurrency(c.applicationFeeWaived) + ')' : ''}</div><div class="rr-value">${poa_formatCurrency(c.applicationFee || 0)}</div></div>
+      <div class="review-row"><div class="rr-label">${poa_escapeHtml(r.municipalityName)} fees${c.lateFee > 0 ? ' (incl. late fee ' + poa_formatCurrency(c.lateFee) + ')' : ''}</div><div class="rr-value">${poa_formatCurrency((c.total || 0) - (c.applicationFee || 0))}</div></div>
+    `;
+    return;
+  }
+
   if(stage === 'applicationFee'){
     body.innerHTML = `
       <div class="pay-amount-box">
@@ -37802,7 +37839,7 @@ async function renderMmPaymentStage(){
     let html = `
       <div class="status-banner good" style="margin-bottom:20px;">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-        Application Fee and License Fee paid
+        ${r.entrySource === 'manual' ? 'Payment received at the Municipal Corporation' : 'Application Fee and License Fee paid'}
       </div>
     `;
     pending.forEach(req=>{
@@ -37845,7 +37882,7 @@ async function renderMmPaymentStage(){
   body.innerHTML = `
     <div class="status-banner good" style="margin-bottom:20px;">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-      Application Fee and License Fee paid
+      ${r.entrySource === 'manual' ? 'Payment received at the Municipal Corporation' : 'Application Fee and License Fee paid'}
     </div>
     <div class="pay-complete-box">
       <div class="pay-complete-icon">✓</div>
@@ -38567,7 +38604,7 @@ function renderMmSummary(){
   html += `</div>`;
 
   html += `<div class="mm-summary-section"><div class="mm-summary-section-title">Application Costs</div>`;
-  html += `<div class="review-row"><div class="rr-label">Application fee${r.costs.dayCount > 1 ? ` (${poa_formatCurrency(r.costs.applicationFeeBase)} × ${r.costs.dayCount} days)` : ''}</div><div class="rr-value">${poa_formatCurrency(r.costs.applicationFee)}${r.applicationFeePaid ? '<span class="badge badge-green" style="margin-left:8px;">Paid</span>' : '<span class="badge badge-red" style="margin-left:8px;">Unpaid</span>'}</div></div>`;
+  html += `<div class="review-row"><div class="rr-label">Application fee${r.costs.dayCount > 1 ? ` (${poa_formatCurrency(r.costs.applicationFeeBase)} × ${r.costs.dayCount} days)` : ''}</div><div class="rr-value">${poa_formatCurrency(r.costs.applicationFee)}${mmAppFeeSettled(r) ? '<span class="badge badge-green" style="margin-left:8px;">Paid</span>' : '<span class="badge badge-red" style="margin-left:8px;">Unpaid</span>'}</div></div>`;
   // Annual has no Advertisement step at all (see poa_goStepSaving's
   // step-skipping) and bills a single Business/Venue fee line instead of a
   // separate venue cost — mirrors the Municipal officer's own application
@@ -38597,9 +38634,15 @@ function renderMmSummary(){
   html += `</div>`;
 
   html += `<div class="mm-summary-section"><div class="mm-summary-section-title">Payment</div>`;
+  if(r.entrySource === 'manual'){
+    html += mmDetailRow('Payment', mmCounterPaid(r)
+      ? `${poa_formatCurrency(r.costs.total)} \u2014 Paid at ${r.municipalityName}`
+      : `${poa_formatCurrency(r.costs.total)} \u2014 To be paid in person at ${r.municipalityName}`);
+  } else {
   html += mmDetailRow('Application Fee (to Atendify)', r.applicationFeePaid ? `${poa_formatCurrency(r.costs.applicationFee)} — Paid via ${r.applicationFeePayment?.method || 'N/A'}, ${r.applicationFeeVerified ? 'verified' : 'awaiting verification'}` : `${poa_formatCurrency(r.costs.applicationFee)} — Not yet paid`);
   const licenseFeeAmount = r.costs.total - (r.costs.applicationFee || 0);
   html += mmDetailRow(`License Fee (to ${r.municipalityName})`, (r.paymentReceipt && r.paymentReceipt.fileName) ? `${poa_formatCurrency(licenseFeeAmount)} — Submitted, ${r.paymentVerified ? 'verified' : 'awaiting verification'}` : `${poa_formatCurrency(licenseFeeAmount)} — Not yet paid`);
+  }
   (r.additionalPaymentRequests || []).forEach(req=>{
     html += mmDetailRow(`Additional payment — ${req.reason}`, `${poa_formatCurrency(req.amount)} (${req.status})`);
   });
@@ -48063,6 +48106,7 @@ function renderSubmissionColumn(a){
     : '<span class="badge badge-red" style="margin-left:8px;">Unpaid</span>';
   html += `<div class="panel"><div class="detail-section-title">Application Costs</div>`;
   html += `<div class="detail-row"><div class="dr-label">Application fee${r.costs.dayCount > 1 ? ` (${muni_formatCurrency(r.costs.applicationFeeBase)} × ${r.costs.dayCount} days)` : ''} <span style="font-weight:400;">(payable to Atendify)</span></div><div class="dr-value">${muni_formatCurrency(r.costs.applicationFee)}${appFeeTag}</div></div>`;
+  if(r.costs.applicationFeeWaived > 0) html += `<div class="detail-row"><div class="dr-label">Application fee waived by Atendify</div><div class="dr-value">\u2212${muni_formatCurrency(r.costs.applicationFeeWaived)} <span class="cell-sub">(original ${muni_formatCurrency(r.costs.applicationFeeOriginal || (r.costs.applicationFee + r.costs.applicationFeeWaived))})</span></div></div>`;
   // The venue on this application was either picked from this municipality's
   // own registered venues (an already-assessed "Venue Cost") or typed in
   // manually by the applicant — in which case this line is the flat,
@@ -48166,6 +48210,8 @@ function muni_buildApplicationTimeline(a){
   add(a.recommendationMadeAt, 'Municipal Corporation', `Recommendation recorded: ${muni_escapeHtml(a.recommendation || '—')}${a.recommendedBy ? ' (by ' + muni_escapeHtml(a.recommendedBy) + ')' : ''}.`);
   add(a.recommendationWithdrawalRequestedDate, 'Municipal Corporation', `Withdrawal of recommendation requested${a.recommendationWithdrawalRequestedBy ? ' by ' + muni_escapeHtml(a.recommendationWithdrawalRequestedBy) : ''}.`);
   add(a.recommendationCeoRejectedDate, 'Municipal Corporation (CEO)', `Recommendation rejected by the CEO${a.recommendationCeoRejectionReason ? ': ' + muni_escapeHtml(a.recommendationCeoRejectionReason) : ''}.`);
+  ((a.raw && a.raw.feeAdjustments) || []).filter(e => e.type === 'waiver' && e.appliesTo === 'atendifyApplicationFee').forEach(e =>
+    add(e.timestamp, 'Atendify', `Waiver of ${muni_formatCurrency(e.amount)} granted on the application fee payable to Atendify. The amount to verify was reduced by the same amount.`));
   ((a.raw && a.raw.docOverrideLog) || []).forEach(e => add(e.at, 'Municipal Corporation' + (e.by && e.by.role ? ' (' + muni_escapeHtml(e.by.role) + ')' : ''),
     e.action === 'waive'
       ? `Requirement waived: ${muni_escapeHtml(e.label)} by ${muni_escapeHtml((e.by && e.by.name) || 'staff')} \u2014 "${muni_escapeHtml(e.reason || '')}".`
@@ -50855,6 +50901,7 @@ async function muni_buildExportModel(a, progress){
   const costs = r.costs || { total: 0, applicationFee: 0, venueCost: 0, adTotal: 0 };
   const appFeePaid = r.entrySource === 'manual' ? !!r.applicationFeeCollectedByMuni : (r.applicationFeePaid !== undefined ? !!r.applicationFeePaid : (a.status !== 'Submitted'));
   const costRows = [T(`Application fee${costs.dayCount > 1 ? ` (${fmtMoney(costs.applicationFeeBase)} × ${costs.dayCount} days)` : ''} (payable to Atendify)`, `${fmtMoney(costs.applicationFee)} — ${appFeePaid ? 'Paid' : 'Unpaid'}`, appFeePaid ? 'good' : 'bad')];
+  if(costs.applicationFeeWaived > 0) costRows.push(T('Application fee waived by Atendify', `\u2212${fmtMoney(costs.applicationFeeWaived)} (original ${fmtMoney(costs.applicationFeeOriginal || (costs.applicationFee + costs.applicationFeeWaived))})`));
   if(isAnnual){
     costRows.push(T(costs.venueLabel || 'Business/Venue Fee', fmtMoney(costs.venueCost)));
   } else {
@@ -51774,7 +51821,7 @@ async function admin_loadApplications(){
           // + advertisement fees. costs.total = applicationFee +
           // municipalityRevenue for every real record built by
           // buildApplicationRecord().
-          municipalityRevenue: (rec.costs ? ((rec.costs.venueCost || 0) + (rec.costs.adTotal || 0)) : 0),
+          municipalityRevenue: (rec.costs ? ((rec.costs.venueCost || 0) + (rec.costs.adTotal || 0) + (rec.costs.lateFee || 0)) : 0),
           // Additional payments a Municipal officer has separately requested
           // for this application (see requestAdditionalPayment /
           // documentAdditionalPayment on the Municipal portal) — a second
@@ -52524,7 +52571,9 @@ function admin_amountOwed(a, amount, applyWaiver, verifiedField){
   if(a[verifiedField || 'paymentVerified']) return 0;
   if(a.status === 'Rejected' || a.status === 'Withdrawn' || admin_isExpired(a)) return 0;
   const base = amount == null ? (a.paymentAmount || 0) : amount;
-  const waiver = applyWaiver === false ? 0 : (a.waiverAmount || 0);
+  // A walk-in application's waiver is taken off the Atendify application fee itself (see
+  // admin_saveFeeAdjustments), so it must not be subtracted a second time here.
+  const waiver = (applyWaiver === false || a.entrySource === 'manual') ? 0 : (a.waiverAmount || 0);
   return Math.max(0, base - waiver);
 }
 
@@ -53980,7 +54029,8 @@ function admin_renderFeeAdjustmentsCard(a){
 
   const entries = (a.raw && Array.isArray(a.raw.feeAdjustments)) ? a.raw.feeAdjustments : [];
   const totalOf = type => entries.filter(e => e.type === type).reduce((sum, e) => sum + (e.amount || 0), 0);
-  document.getElementById('appWaiverTotalHint').textContent = `Total waiver to date: ${admin_formatCurrency(totalOf('waiver'))}`;
+  document.getElementById('appWaiverTotalHint').textContent = `Total waiver to date: ${admin_formatCurrency(totalOf('waiver'))}` +
+    (a.raw && a.raw.entrySource === 'manual' ? ` \u00b7 Walk-in: comes off the application fee payable to Atendify (now ${admin_formatCurrency((a.raw.costs && a.raw.costs.applicationFee) || 0)}) and lowers the amount the Municipal Accountant verifies. Not available once payment is verified.` : '');
   document.getElementById('appDiscountTotalHint').textContent = `Total discount to date: ${admin_formatCurrency(totalOf('discount'))}`;
   document.getElementById('appRefundTotalHint').textContent = `Total Credit Notes to date: ${admin_formatCurrency(totalOf('creditNote'))}`;
 
@@ -53992,7 +54042,7 @@ function admin_renderFeeAdjustmentsCard(a){
   const typeLabels = { waiver: 'Waiver', discount: 'Discount', creditNote: 'Credit Note' };
   const rows = entries.slice().sort((x, y) => new Date(y.timestamp) - new Date(x.timestamp)).map(e => `
     <div class="review-row" style="padding:6px 0; border-bottom:1px solid var(--border);">
-      <div class="rr-label">${admin_escapeHtml(typeLabels[e.type] || e.type)} — ${admin_formatCurrency(e.amount)}</div>
+      <div class="rr-label">${admin_escapeHtml(typeLabels[e.type] || e.type)}${e.appliesTo === 'atendifyApplicationFee' ? ' (Atendify application fee)' : ''} — ${admin_formatCurrency(e.amount)}</div>
       <div class="rr-value" style="font-size:12px; color:var(--text-muted);">${admin_escapeHtml(new Date(e.timestamp).toLocaleString())} · ${admin_escapeHtml(e.actorEmail || 'Unknown')}</div>
     </div>`).join('');
   historyEl.innerHTML = `<div class="field-hint" style="font-weight:600; margin-bottom:4px;">Adjustment history</div>${rows}`;
@@ -54026,9 +54076,26 @@ async function admin_saveFeeAdjustments(){
     return;
   }
 
+  // Walk-in (manual) applications: a waiver comes off the application fee payable to Atendify,
+  // which also lowers the single combined amount the Municipal Accountant verifies.
+  const isWalkin = a.raw.entrySource === 'manual';
+  let waivedFrom = 0, waivedTo = 0;
+  if(isWalkin && waiver > 0){
+    if(a.raw.paymentVerified || a.raw.applicationFeeCollectedByMuni || a.raw.applicationFeeVerified || a.raw.applicationFeeRemitted){
+      admin_showToast("Payment for this walk-in application has already been collected, so a waiver can't reduce the amount to pay. Use a Credit Note instead.");
+      return;
+    }
+    const remainingFee = (a.raw.costs && a.raw.costs.applicationFee) || 0;
+    if(waiver > remainingFee){
+      admin_showToast(`A waiver can't be more than the application fee still payable to Atendify (${admin_formatCurrency(remainingFee)}).`);
+      return;
+    }
+    waivedFrom = remainingFee; waivedTo = remainingFee - waiver;
+  }
+
   const now = new Date().toISOString();
   const newEntries = [];
-  if(waiver > 0) newEntries.push({ id: 'feeadj-' + Date.now() + '-w', type: 'waiver', amount: waiver, timestamp: now, actorEmail: adminActorEmail });
+  if(waiver > 0) newEntries.push({ id: 'feeadj-' + Date.now() + '-w', type: 'waiver', amount: waiver, timestamp: now, actorEmail: adminActorEmail, appliesTo: isWalkin ? 'atendifyApplicationFee' : 'municipalShare' });
   if(discount > 0) newEntries.push({ id: 'feeadj-' + Date.now() + '-d', type: 'discount', amount: discount, timestamp: now, actorEmail: adminActorEmail });
   if(creditNoteAmount > 0) newEntries.push({ id: 'feeadj-' + Date.now() + '-c', type: 'creditNote', amount: creditNoteAmount, timestamp: now, actorEmail: adminActorEmail });
 
@@ -54053,6 +54120,16 @@ async function admin_saveFeeAdjustments(){
   a.raw.discountAmount = newDiscountTotal;
   a.raw.refundAmount = newRefundTotal;
   a.raw.feeAdjustments = allEntries;
+  if(isWalkin && waiver > 0){
+    const c = a.raw.costs;
+    if(c.applicationFeeOriginal == null) c.applicationFeeOriginal = waivedFrom;
+    c.applicationFeeWaived = (c.applicationFeeWaived || 0) + waiver;
+    c.applicationFee = waivedTo;
+    c.total = (c.total || 0) - waiver;
+    a.raw.paymentAmount = c.total;
+    a.applicationFee = c.applicationFee;
+    a.paymentAmount = c.total;
+  }
   try{
     await window.storage.set(a._storageKey, JSON.stringify(a.raw), true);
   }catch(e){
@@ -54079,6 +54156,10 @@ async function admin_saveFeeAdjustments(){
     }
   }
 
+  if(isWalkin && waiver > 0){
+    try{ await window.atdLogAudit({ portal: 'admin', actor: adminActorEmail, actorRole: 'Super Administrator', action: 'application.waiverGranted',
+      details: `${a.appNumber}: waiver of ${admin_formatCurrency(waiver)} granted on the application fee payable to Atendify (${admin_formatCurrency(waivedFrom)} -> ${admin_formatCurrency(waivedTo)}). Amount for the Municipal Accountant to verify is now ${admin_formatCurrency(a.raw.costs.total)}.`, muniId: a.muniId }); }catch(e){}
+  }
   await window.atdLogAudit({ portal: 'admin', actor: adminActorEmail, actorRole: 'Super Administrator', action: 'application.feeAdjustment', details: `${a.appNumber}: ` + newEntries.map(e => `${e.type} ${admin_formatCurrency(e.amount)}`).join(', ') + '.', muniId: a.muniId });
   admin_showToast('Fee adjustments saved.');
   admin_renderFeeAdjustmentsCard(a);
