@@ -10350,7 +10350,7 @@
         <div id="mmView-payment" class="mm-view hidden">
           <div class="mm-view-head">
             <h2>Application Payment</h2>
-            <a class="mm-link" onclick="printPaymentAdvice()">🖨 Download Payment Advice</a>
+            <a class="mm-link" id="mmPayAdviceLink" onclick="printPaymentAdvice()">🖨 Download Payment Advice</a>
           </div>
 
           <div class="pay-stepper" id="payStepper"></div>
@@ -37756,15 +37756,26 @@ function uploadBlockHtml(idPrefix, submitLabel, submitFn){
   `;
 }
 
+// Shown to the applicant when the municipality's Accountant/CEO recorded the
+// cashier's receipt for them, so there is nothing for them to upload.
+function mmCashierNoteHtml(r){
+  const pr = r && r.paymentReceipt;
+  if(!pr || pr.uploadedBy !== 'municipality' || !pr.fileName) return '';
+  return `<div class="info-banner" style="margin-bottom:20px; display:block;"><strong>Receipt recorded by ${poa_escapeHtml(r.municipalityName || 'the Municipal Corporation')}</strong><br>${poa_escapeHtml(pr.method || 'Paid at the cashier')}${pr.uploadedDate ? ' \u00b7 ' + poa_escapeHtml(pr.uploadedDate) : ''}. You do not need to upload a receipt for this payment.</div>`;
+}
+
 async function renderMmPaymentStage(){
   const r = currentAppRecord;
   const stage = getPaymentStage(r);
   renderPayStepper(stage);
+  // Walk-in applicants pay in person at the Municipal Corporation, so there is no payment advice to download.
+  const adviceLink = document.getElementById('mmPayAdviceLink');
+  if(adviceLink) adviceLink.style.display = (r.entrySource === 'manual') ? 'none' : '';
   const body = document.getElementById('payStageBody');
 
   if(stage === 'counter'){
     const c = r.costs || {};
-    body.innerHTML = `
+    body.innerHTML = mmCashierNoteHtml(r) + `
       <div class="info-banner" style="margin-bottom:20px; display:block;">
         This application was entered for you at ${poa_escapeHtml(r.municipalityName)}. Payment is made in person at the Municipal Corporation, as one payment covering everything below. Once the Accountant records your payment, the rest of this application unlocks here.
       </div>
@@ -37779,7 +37790,7 @@ async function renderMmPaymentStage(){
   }
 
   if(stage === 'applicationFee'){
-    body.innerHTML = `
+    body.innerHTML = mmCashierNoteHtml(r) + `
       <div class="pay-amount-box">
         <div class="pay-amount-label">Application Fee — payable to Atendify</div>
         <div class="pay-amount-value">${poa_formatCurrency((r.costs && r.costs.applicationFee) || 0)}</div>
@@ -37836,7 +37847,7 @@ async function renderMmPaymentStage(){
 
   if(stage === 'additional'){
     const pending = (r.additionalPaymentRequests || []).map((req,i)=>({ ...req, idx: i })).filter(req => req.status === 'Pending');
-    let html = `
+    let html = mmCashierNoteHtml(r) + `
       <div class="status-banner good" style="margin-bottom:20px;">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
         ${r.entrySource === 'manual' ? 'Payment received at the Municipal Corporation' : 'Application Fee and License Fee paid'}
@@ -37879,7 +37890,8 @@ async function renderMmPaymentStage(){
   }
 
   // completed
-  body.innerHTML = `
+  const cashierNote = mmCashierNoteHtml(r);
+  body.innerHTML = cashierNote + `
     <div class="status-banner good" style="margin-bottom:20px;">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
       ${r.entrySource === 'manual' ? 'Payment received at the Municipal Corporation' : 'Application Fee and License Fee paid'}
@@ -48204,7 +48216,13 @@ function muni_buildApplicationTimeline(a){
 
   // ---- Municipal Corporation side ----
   add(a.submitted, 'Applicant', `Application ${muni_escapeHtml(a.appNumber)} submitted.`);
-  add(a.paymentSubmittedAt, 'Applicant', 'License fee payment submitted.');
+  const tlRcpt = a.raw && a.raw.paymentReceipt;
+  if(tlRcpt && tlRcpt.uploadedBy === 'municipality'){
+    ((a.raw && a.raw.cashierReceiptLog) || []).forEach(e => add(e.at, 'Municipal Corporation' + (e.role ? ' (' + muni_escapeHtml(e.role) + ')' : ''),
+      `Cashier receipt ${e.action === 'replace' ? 'replaced' : 'uploaded'} by ${muni_escapeHtml(e.by || 'staff')}: ${muni_escapeHtml(e.fileName || '')}.`));
+  } else {
+    add(a.paymentSubmittedAt, 'Applicant', 'License fee payment submitted.');
+  }
   add(a.paymentVerifiedAt, 'Municipal Corporation', `License fee payment verified${a.paymentReceiptNumber ? ' (receipt #' + muni_escapeHtml(a.paymentReceiptNumber) + ')' : ''}.`);
   add(a.venueApprovedAt, 'Municipal Corporation', 'Venue inspection/approval recorded.');
   add(a.recommendationMadeAt, 'Municipal Corporation', `Recommendation recorded: ${muni_escapeHtml(a.recommendation || '—')}${a.recommendedBy ? ' (by ' + muni_escapeHtml(a.recommendedBy) + ')' : ''}.`);
@@ -48636,11 +48654,21 @@ async function renderAppDetail(){
     // Accountant's single "Verify Payment" action below covers the whole
     // amount and simultaneously flags the Atendify-fee portion as collected
     // on Atendify's behalf (see verifyPayment()'s isManualEntryForFee branch).
-    cardsHtml += `<div class="readback-row" style="margin-bottom:10px;">Amount to verify: <strong>${muni_formatCurrency(pvCosts.total)}</strong> — one combined payment collected by ${muni_escapeHtml(myMunicipalityName())} at the counter, covering both its own fee and Atendify's ${muni_formatCurrency(pvCosts.applicationFee)} application fee. <span style="color:var(--text-muted);">No separate Atendify verification is needed for a manual entry.</span></div>`;
+    cardsHtml += `<div class="readback-row" style="margin-bottom:10px;">Amount to verify: <strong>${muni_formatCurrency(pvCosts.total)}</strong> — one combined payment collected by ${muni_escapeHtml((a.raw && a.raw.enteredBy && a.raw.enteredBy.name) || myMunicipalityName())} at the counter, covering both the Municipal and Atendify's ${muni_formatCurrency(pvCosts.applicationFee)} Application Fee.</div>`;
   } else {
     cardsHtml += `<div class="readback-row" style="margin-bottom:10px;">Amount to verify: <strong>${muni_formatCurrency(municipalAmountDue)}</strong> — payable to ${muni_escapeHtml(myMunicipalityName())} <span style="color:var(--text-muted);">(excludes the ${muni_formatCurrency(pvCosts.applicationFee)} Atendify application fee)</span></div>`;
   }
-  if(licenseFeeReceipt && licenseFeeReceipt.fileName){
+  // A receipt uploaded by the municipality's own Accountant/CEO for a payment
+  // made at the cashier (muni_uploadCashierReceipt). The applicant never has to
+  // upload one; it is shown here instead of "Applicant submitted".
+  const cashierRcpt = (licenseFeeReceipt && licenseFeeReceipt.fileName && licenseFeeReceipt.uploadedBy === 'municipality') ? licenseFeeReceipt : null;
+  const applicantRcpt = !!(licenseFeeReceipt && licenseFeeReceipt.fileName && !cashierRcpt);
+  const cashierStatusOpen = !['Approved','Rejected','Withdrawn'].includes(a.status);
+  const canCashierUpload = hasPerm('payment') && !a.paymentVerified && !applicantRcpt && cashierStatusOpen;
+  if(cashierRcpt){
+    cardsHtml += `<div class="readback-row">Cashier receipt: <strong>${muni_escapeHtml(cashierRcpt.fileName)}</strong> via ${muni_escapeHtml(cashierRcpt.method || 'Cash at the cashier')}, uploaded by ${muni_escapeHtml(cashierRcpt.uploadedByName || 'staff')}${cashierRcpt.uploadedByRole ? ' (' + muni_escapeHtml(cashierRcpt.uploadedByRole) + ')' : ''}${cashierRcpt.uploadedDate ? ' on ' + muni_escapeHtml(cashierRcpt.uploadedDate) : ''}
+      <button class="btn btn-sm" style="margin-left:8px;" onclick="openApplicantFileModal('paymentReceipt')">View</button>${canCashierUpload ? ' <button class="btn btn-sm" onclick="muni_toggleCashierBox()">Replace</button>' : ''}</div>`;
+  } else if(licenseFeeReceipt && licenseFeeReceipt.fileName){
     // A Municipal Credit payment (see payLicenseFeeByMunicipalCredit()) has
     // no uploaded receipt file behind it at all — it's a same-system wallet
     // debit, already proven by the balance-checked RPC that made it, so
@@ -48671,6 +48699,24 @@ async function renderAppDetail(){
   } else {
     cardsHtml += `<div class="status-banner bad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> Payment not verified</div>`;
     if(hasPerm('payment')){
+      if(canCashierUpload){
+        cardsHtml += `
+        <div id="cashierBox" style="${cashierRcpt ? 'display:none; ' : ''}border:1px dashed var(--border); border-radius:10px; padding:14px; margin:4px 0 16px;">
+          <div style="font-weight:700; margin-bottom:2px;">${cashierRcpt ? 'Replace the cashier receipt' : 'Paid at the cashier?'}</div>
+          <div class="cell-sub" style="margin-bottom:10px;">Upload the cashier's invoice or receipt for the applicant. They won't need to upload anything. This does not verify the payment.</div>
+          <div class="official-field-label">Payment method</div>
+          <select id="cashierMethod" style="margin-bottom:10px;">
+            <option>Cash at the cashier</option><option>Card at the cashier</option><option>Cheque at the cashier</option>
+          </select>
+          <div class="official-field-label">Invoice / receipt file</div>
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
+            <button type="button" class="btn btn-sm" onclick="document.getElementById('cashierFile').click()">Choose file</button>
+            <span class="cell-sub" id="cashierFileLabel">No file chosen &middot; PDF or image</span>
+            <input type="file" id="cashierFile" accept="image/*,.pdf" style="display:none;" onchange="muni_cashierFileChosen(this)">
+          </div>
+          <div class="action-btn-row"><button class="btn btn-sm" id="cashierUploadBtn" onclick="muni_uploadCashierReceipt()">Upload receipt</button></div>
+        </div>`;
+      }
       cardsHtml += `
         <div class="official-field-label">Receipt Number</div>
         <input type="text" id="paymentReceiptInput" value="${muni_escapeHtml(a.paymentReceiptNumber || '')}" placeholder="Enter receipt number" style="margin-bottom:14px;">
@@ -49788,6 +49834,83 @@ function muni_findDuplicateReceipt(a, receiptNumber){
     && ( (x.paymentVerified && muni_normReceipt(x.paymentReceiptNumber) === key)
          || muni_normReceipt(((x.raw && x.raw.paymentReceipt) || x.paymentReceipt || {}).referenceNumber) === key )) || null;
 }
+
+// ---- Cashier receipt upload (Accountant / CEO) -------------------------------
+// For a payment made in person at the Municipal Corporation's cashier, the
+// officer who verifies payments uploads the cashier's invoice/receipt, so the
+// applicant does not upload one. It only ATTACHES the receipt: the officer
+// still enters the receipt number and clicks Verify Payment as before.
+function muni_cashierFileChosen(input){
+  const el = document.getElementById('cashierFileLabel');
+  if(el) el.textContent = (input.files && input.files[0]) ? input.files[0].name : 'No file chosen · PDF or image';
+}
+function muni_toggleCashierBox(){
+  const b = document.getElementById('cashierBox');
+  if(b) b.style.display = (b.style.display === 'none') ? '' : 'none';
+}
+async function muni_uploadCashierReceipt(){
+  const a = applications.find(x => x.id === activeAppId);
+  if(!a || !a.raw || !hasPerm('payment')) return;
+  if(a.paymentVerified){ muni_showToast('Payment is already verified. Unverify it first to change the receipt.'); return; }
+  const fileInput = document.getElementById('cashierFile');
+  const file = fileInput && fileInput.files && fileInput.files[0];
+  const method = (document.getElementById('cashierMethod') || {}).value || 'Cash at the cashier';
+  if(!file){ muni_showToast('Choose the cashier’s invoice or receipt first.'); return; }
+  if(!(/^image\//.test(file.type) || /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name))){ muni_showToast('Upload a PDF or an image.'); return; }
+  const btn = document.getElementById('cashierUploadBtn');
+  if(btn){ btn.disabled = true; btn.textContent = 'Uploading…'; }
+  const resetBtn = () => { if(btn){ btn.disabled = false; btn.textContent = 'Upload receipt'; } };
+  let fileData = null;
+  try{ fileData = window.atdReadFileSmart ? await window.atdReadFileSmart(file) : null; }catch(e){ fileData = null; }
+  if(!fileData){ resetBtn(); muni_showToast('That file is too large or could not be read. Use a PDF or image under 5 MB.'); return; }
+
+  const r = a.raw;
+  const wasReplace = !!(r.paymentReceipt && r.paymentReceipt.uploadedBy === 'municipality');
+  const prevReceipt = r.paymentReceipt, prevSubmitted = r.paymentSubmittedAt, prevLog = r.cashierReceiptLog;
+  let ok = false;
+  const rpc = await window.ATDBackend.muniPaymentAction('atd_muni_record_cashier_receipt',
+    { p_app_number: a.appNumber, p_method: method, p_reference: '', p_file_name: file.name, p_file_data: fileData });
+  if(rpc && rpc.ok !== false && rpc.paymentReceipt){
+    r.paymentReceipt = rpc.paymentReceipt;
+    if(rpc.paymentSubmittedAt) r.paymentSubmittedAt = rpc.paymentSubmittedAt;
+    if(rpc.cashierReceiptLog) r.cashierReceiptLog = rpc.cashierReceiptLog;
+    ok = true;
+  } else {
+    const msg = (rpc && rpc.error) ? String(rpc.error) : '';
+    const fnMissing = /could not find the function|does not exist|not configured|PGRST202|42883/i.test(msg);
+    if(!fnMissing){ resetBtn(); muni_showToast(msg ? msg.slice(0, 200) : 'The receipt could not be saved.'); return; }
+    if(muni_financeView()){
+      resetBtn();
+      muni_showToast('The database update for cashier receipts has not been applied yet (muni_cashier_receipt.sql). Ask your administrator to run it.');
+      return;
+    }
+    // Same save the applicant's own upload uses, done from the officer's session.
+    const at = new Date().toISOString();
+    r.paymentReceipt = { method, referenceNumber: '', fileName: file.name, uploadedDate: at.slice(0,10), uploadedBy: 'municipality',
+      uploadedByName: currentUser.name || '', uploadedByRole: currentUser.role || '', uploadedAt: at };
+    if(!r.paymentSubmittedAt) r.paymentSubmittedAt = at;
+    r.cashierReceiptLog = (Array.isArray(prevLog) ? prevLog : []).concat([{ at, by: currentUser.name || '', role: currentUser.role || '', action: wasReplace ? 'replace' : 'upload', fileName: file.name }]).slice(-50);
+    try{
+      await window.storage.set(`applicationPaymentReceipt:${a.appNumber}`, JSON.stringify({ fileData }), true);
+      ok = await persistIfFromStorage(a);
+    }catch(e){ ok = false; }
+    if(!ok){
+      r.paymentReceipt = prevReceipt; r.paymentSubmittedAt = prevSubmitted; r.cashierReceiptLog = prevLog;
+      resetBtn(); muni_showToast('The receipt could not be saved. Please try again.');
+      return;
+    }
+  }
+  if(!a.paymentSubmittedAt) a.paymentSubmittedAt = r.paymentSubmittedAt;
+  if(window.atdLogAudit){
+    try{ await window.atdLogAudit({ portal: 'muni', actor: currentUser.email, actorRole: currentUser.role, action: wasReplace ? 'payment.cashierReceiptReplaced' : 'payment.cashierReceiptUploaded',
+      details: `${a.appNumber}: cashier receipt "${file.name}" (${method}) ${wasReplace ? 'replaced' : 'uploaded'}.`, muniId: currentUser.muniId }); }catch(e){}
+  }
+  muni_showToast(wasReplace ? 'Cashier receipt replaced.' : 'Cashier receipt uploaded. The applicant does not need to upload one.');
+  await renderAppDetail();
+}
+window.muni_cashierFileChosen = muni_cashierFileChosen;
+window.muni_toggleCashierBox = muni_toggleCashierBox;
+window.muni_uploadCashierReceipt = muni_uploadCashierReceipt;
 
 async function verifyPayment(){
   const a = applications.find(a => a.id === activeAppId);
@@ -54029,8 +54152,7 @@ function admin_renderFeeAdjustmentsCard(a){
 
   const entries = (a.raw && Array.isArray(a.raw.feeAdjustments)) ? a.raw.feeAdjustments : [];
   const totalOf = type => entries.filter(e => e.type === type).reduce((sum, e) => sum + (e.amount || 0), 0);
-  document.getElementById('appWaiverTotalHint').textContent = `Total waiver to date: ${admin_formatCurrency(totalOf('waiver'))}` +
-    (a.raw && a.raw.entrySource === 'manual' ? ` \u00b7 Walk-in: comes off the application fee payable to Atendify (now ${admin_formatCurrency((a.raw.costs && a.raw.costs.applicationFee) || 0)}) and lowers the amount the Municipal Accountant verifies. Not available once payment is verified.` : '');
+  document.getElementById('appWaiverTotalHint').textContent = `Total waiver to date: ${admin_formatCurrency(totalOf('waiver'))}`;
   document.getElementById('appDiscountTotalHint').textContent = `Total discount to date: ${admin_formatCurrency(totalOf('discount'))}`;
   document.getElementById('appRefundTotalHint').textContent = `Total Credit Notes to date: ${admin_formatCurrency(totalOf('creditNote'))}`;
 
