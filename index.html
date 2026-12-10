@@ -48207,34 +48207,69 @@ function muni_timelineDateTime(iso){
   };
 }
 
+// Who did it: the staff member's own name (and role) instead of the generic
+// "Municipal Corporation". Older records that never stored the actor keep the
+// generic label.
+function muni_whoLabel(name, role, fallback){
+  name = String(name || '').trim();
+  if(!name) return fallback || 'Municipal Corporation';
+  return name + (role ? ' (' + role + ')' : '');
+}
+function muni_roleOfStaff(name, muniId){
+  const u = (typeof municipalUsers !== 'undefined' && Array.isArray(municipalUsers)) ? municipalUsers.find(x => x.name === name && String(x.muniId) === String(muniId)) : null;
+  return u ? u.role : '';
+}
+// The payment at the counter is collected by the municipality's Accountant, not by whoever entered the walk-in.
+function muni_accountantNames(a){
+  if(currentUser && currentUser.role === 'Accountant' && currentUser.name) return currentUser.name;
+  const muniId = (a && a.muniId != null) ? a.muniId : (currentUser && currentUser.muniId);
+  const list = (typeof municipalUsers !== 'undefined' && Array.isArray(municipalUsers)) ? municipalUsers : [];
+  const names = list.filter(u => u.role === 'Accountant' && u.status === 'Active' && String(u.muniId) === String(muniId) && u.name).map(u => u.name);
+  if(names.length) return names.join(' / ');
+  const pv = (a && a.paymentVerifiedBy) || (a && a.raw && a.raw.paymentVerifiedBy);
+  if(pv && pv.name) return pv.name;
+  return myMunicipalityName();
+}
 function muni_buildApplicationTimeline(a){
   const entries = [];
   function add(iso, office, description){
     if(!iso) return;
     entries.push({ iso, office, description });
   }
+  const raw = a.raw || {};
+  const staff = (name, fallback) => muni_whoLabel(name, muni_roleOfStaff(name, a.muniId), fallback);
 
   // ---- Municipal Corporation side ----
-  add(a.submitted, 'Applicant', `Application ${muni_escapeHtml(a.appNumber)} submitted.`);
-  const tlRcpt = a.raw && a.raw.paymentReceipt;
+  if(raw.entrySource === 'manual' && raw.enteredBy && raw.enteredBy.name){
+    add(a.submitted, muni_whoLabel(raw.enteredBy.name, raw.enteredBy.role), `Application ${muni_escapeHtml(a.appNumber)} entered on the applicant's behalf.`);
+  } else {
+    add(a.submitted, 'Applicant', `Application ${muni_escapeHtml(a.appNumber)} submitted.`);
+  }
+  const tlRcpt = raw.paymentReceipt;
   if(tlRcpt && tlRcpt.uploadedBy === 'municipality'){
-    ((a.raw && a.raw.cashierReceiptLog) || []).forEach(e => add(e.at, 'Municipal Corporation' + (e.role ? ' (' + muni_escapeHtml(e.role) + ')' : ''),
-      `Cashier receipt ${e.action === 'replace' ? 'replaced' : 'uploaded'} by ${muni_escapeHtml(e.by || 'staff')}: ${muni_escapeHtml(e.fileName || '')}.`));
+    (raw.cashierReceiptLog || []).forEach(e => add(e.at, muni_whoLabel(e.by, e.role),
+      `Cashier receipt ${e.action === 'replace' ? 'replaced' : 'uploaded'}: ${muni_escapeHtml(e.fileName || '')}.`));
   } else {
     add(a.paymentSubmittedAt, 'Applicant', 'License fee payment submitted.');
   }
-  add(a.paymentVerifiedAt, 'Municipal Corporation', `License fee payment verified${a.paymentReceiptNumber ? ' (receipt #' + muni_escapeHtml(a.paymentReceiptNumber) + ')' : ''}.`);
-  add(a.venueApprovedAt, 'Municipal Corporation', 'Venue inspection/approval recorded.');
-  add(a.recommendationMadeAt, 'Municipal Corporation', `Recommendation recorded: ${muni_escapeHtml(a.recommendation || '—')}${a.recommendedBy ? ' (by ' + muni_escapeHtml(a.recommendedBy) + ')' : ''}.`);
-  add(a.recommendationWithdrawalRequestedDate, 'Municipal Corporation', `Withdrawal of recommendation requested${a.recommendationWithdrawalRequestedBy ? ' by ' + muni_escapeHtml(a.recommendationWithdrawalRequestedBy) : ''}.`);
-  add(a.recommendationCeoRejectedDate, 'Municipal Corporation (CEO)', `Recommendation rejected by the CEO${a.recommendationCeoRejectionReason ? ': ' + muni_escapeHtml(a.recommendationCeoRejectionReason) : ''}.`);
-  ((a.raw && a.raw.feeAdjustments) || []).filter(e => e.type === 'waiver' && e.appliesTo === 'atendifyApplicationFee').forEach(e =>
-    add(e.timestamp, 'Atendify', `Waiver of ${muni_formatCurrency(e.amount)} granted on the application fee payable to Atendify. The amount to verify was reduced by the same amount.`));
-  ((a.raw && a.raw.docOverrideLog) || []).forEach(e => add(e.at, 'Municipal Corporation' + (e.by && e.by.role ? ' (' + muni_escapeHtml(e.by.role) + ')' : ''),
+  const pvBy = raw.paymentVerifiedBy || a.paymentVerifiedBy;
+  add(a.paymentVerifiedAt, pvBy ? muni_whoLabel(pvBy.name, pvBy.role) : 'Municipal Corporation', `License fee payment verified${a.paymentReceiptNumber ? ' (receipt #' + muni_escapeHtml(a.paymentReceiptNumber) + ')' : ''}.`);
+  const vaBy = raw.venueApprovedBy || a.venueApprovedBy;
+  add(a.venueApprovedAt, vaBy ? muni_whoLabel(vaBy.name, vaBy.role) : 'Municipal Corporation', 'Venue inspection/approval recorded.');
+  add(a.recommendationMadeAt, a.recommendedBy && !/^Auto-rejected/i.test(a.recommendedBy) ? staff(a.recommendedBy) : 'Municipal Corporation',
+    `Recommendation recorded: ${muni_escapeHtml(a.recommendation || '—')}${a.recommendedBy && /^Auto-rejected/i.test(a.recommendedBy) ? ' (' + muni_escapeHtml(a.recommendedBy) + ')' : ''}.`);
+  add(a.recommendationWithdrawalRequestedDate, a.recommendationWithdrawalRequestedBy ? staff(a.recommendationWithdrawalRequestedBy) : 'Municipal Corporation', 'Withdrawal of recommendation requested.');
+  add(a.recommendationCeoRejectedDate, a.recommendationCeoRejectedBy ? staff(a.recommendationCeoRejectedBy, 'Municipal Corporation (CEO)') : 'Municipal Corporation (CEO)', `Recommendation rejected by the CEO${a.recommendationCeoRejectionReason ? ': ' + muni_escapeHtml(a.recommendationCeoRejectionReason) : ''}.`);
+  (raw.feeAdjustments || []).filter(e => e.type === 'waiver' && e.appliesTo === 'atendifyApplicationFee').forEach(e =>
+    add(e.timestamp, e.actorEmail ? 'Atendify (' + e.actorEmail + ')' : 'Atendify', `Waiver of ${muni_formatCurrency(e.amount)} granted on the application fee payable to Atendify. The amount to verify was reduced by the same amount.`));
+  (raw.docOverrideLog || []).forEach(e => add(e.at, muni_whoLabel(e.by && e.by.name, e.by && e.by.role),
     e.action === 'waive'
-      ? `Requirement waived: ${muni_escapeHtml(e.label)} by ${muni_escapeHtml((e.by && e.by.name) || 'staff')} \u2014 "${muni_escapeHtml(e.reason || '')}".`
-      : `Waiver removed: ${muni_escapeHtml(e.label)} by ${muni_escapeHtml((e.by && e.by.name) || 'staff')}.`));
-  add(a.decidedAt, 'Municipal Corporation (CEO)', `Final decision: ${muni_escapeHtml(a.status)}${a.finalDecision ? ' — ' + muni_escapeHtml(a.finalDecision) : ''}.`);
+      ? `Requirement waived: ${muni_escapeHtml(e.label)} — "${muni_escapeHtml(e.reason || '')}".`
+      : `Waiver removed: ${muni_escapeHtml(e.label)}.`));
+  (raw.editHistory || []).forEach(e => add(e.at, muni_whoLabel(e.by && e.by.name, e.by && e.by.role),
+    `Application edited: ${(e.changes || []).map(c => muni_escapeHtml(String(c))).join(', ') || 'details updated'}.`));
+  const fdBy = raw.finalDecidedBy || a.finalDecidedBy;
+  add(a.decidedAt, fdBy ? muni_whoLabel(fdBy.name, fdBy.role) : 'Municipal Corporation (CEO)', `Final decision: ${muni_escapeHtml(a.status)}${a.finalDecision ? ' — ' + muni_escapeHtml(a.finalDecision) : ''}.`);
 
   // ---- Linked JCF Noise Abatement filing, if any ----
   const jcfApp = a._linkedJcfApp;
@@ -48654,7 +48689,7 @@ async function renderAppDetail(){
     // Accountant's single "Verify Payment" action below covers the whole
     // amount and simultaneously flags the Atendify-fee portion as collected
     // on Atendify's behalf (see verifyPayment()'s isManualEntryForFee branch).
-    cardsHtml += `<div class="readback-row" style="margin-bottom:10px;">Amount to verify: <strong>${muni_formatCurrency(pvCosts.total)}</strong> — one combined payment collected by ${muni_escapeHtml((a.raw && a.raw.enteredBy && a.raw.enteredBy.name) || myMunicipalityName())} at the counter, covering both the Municipal and Atendify's ${muni_formatCurrency(pvCosts.applicationFee)} Application Fee.</div>`;
+    cardsHtml += `<div class="readback-row" style="margin-bottom:10px;">Amount to verify: <strong>${muni_formatCurrency(pvCosts.total)}</strong> — one combined payment collected by ${muni_escapeHtml(muni_accountantNames(a))} at the counter, covering both the Municipal and Atendify's ${muni_formatCurrency(pvCosts.applicationFee)} Application Fee.</div>`;
   } else {
     cardsHtml += `<div class="readback-row" style="margin-bottom:10px;">Amount to verify: <strong>${muni_formatCurrency(municipalAmountDue)}</strong> — payable to ${muni_escapeHtml(myMunicipalityName())} <span style="color:var(--text-muted);">(excludes the ${muni_formatCurrency(pvCosts.applicationFee)} Atendify application fee)</span></div>`;
   }
@@ -49793,6 +49828,9 @@ async function persistIfFromStorage(a){
     a.raw.venueRegistryRejectReason = a.venueRegistryRejectReason || '';
     a.raw.extraVenues = a.extraVenues || [];
     a.raw.paymentVerifiedAt = a.paymentVerifiedAt || '';
+    a.raw.paymentVerifiedBy = a.paymentVerifiedBy || null;
+    a.raw.venueApprovedBy = a.venueApprovedBy || null;
+    a.raw.finalDecidedBy = a.finalDecidedBy || null;
     a.raw.venueApprovedAt = a.venueApprovedAt || '';
     a.raw.recommendationMadeAt = a.recommendationMadeAt || '';
     a.raw.finalDecision = a.finalDecision || '';
@@ -49937,8 +49975,9 @@ async function verifyPayment(){
   // instead of leaving this screen showing "Payment verified" while nothing
   // was actually saved for anyone else — Supervisor, CEO, the applicant — to
   // see. See persistIfFromStorage()'s own note above.
-  const prev = { paymentVerified: a.paymentVerified, paymentReceiptNumber: a.paymentReceiptNumber, paymentNotes: a.paymentNotes, status: a.status, paymentVerifiedAt: a.paymentVerifiedAt, applicationFeeCollectedByMuni: a.applicationFeeCollectedByMuni, applicationFeeCollectedByMuniDate: a.applicationFeeCollectedByMuniDate };
+  const prev = { paymentVerifiedBy: a.paymentVerifiedBy, paymentVerified: a.paymentVerified, paymentReceiptNumber: a.paymentReceiptNumber, paymentNotes: a.paymentNotes, status: a.status, paymentVerifiedAt: a.paymentVerifiedAt, applicationFeeCollectedByMuni: a.applicationFeeCollectedByMuni, applicationFeeCollectedByMuniDate: a.applicationFeeCollectedByMuniDate };
   a.paymentVerified = true;
+  a.paymentVerifiedBy = { id: currentUser.id, name: currentUser.name, email: currentUser.email, role: currentUser.role };
   a.paymentReceiptNumber = receiptNumber;
   a.paymentNotes = notesInput ? notesInput.value.trim() : '';
   if(a.status === 'Submitted') a.status = 'Payment Received';
@@ -49967,12 +50006,14 @@ async function verifyPayment(){
       if(pr.status) a.status = pr.status;
       if(pr.paymentVerifiedAt) a.paymentVerifiedAt = pr.paymentVerifiedAt;
       if(isManualEntryForFee){ a.applicationFeeCollectedByMuni = !!pr.applicationFeeCollectedByMuni; a.applicationFeeCollectedByMuniDate = pr.applicationFeeCollectedByMuniDate || ''; }
+      // Record who verified it on the application (best effort: needs muni_actor_stamp.sql).
+      try{ await window.ATDBackend.muniPaymentAction('atd_muni_stamp_actor', { p_app_number: a.appNumber, p_field: 'paymentVerifiedBy' }); }catch(e){}
     }
   } else {
     ok = await persistIfFromStorage(a);
   }
   if(!ok){
-    a.paymentVerified = prev.paymentVerified; a.paymentReceiptNumber = prev.paymentReceiptNumber; a.paymentNotes = prev.paymentNotes; a.status = prev.status; a.paymentVerifiedAt = prev.paymentVerifiedAt;
+    a.paymentVerified = prev.paymentVerified; a.paymentReceiptNumber = prev.paymentReceiptNumber; a.paymentNotes = prev.paymentNotes; a.status = prev.status; a.paymentVerifiedAt = prev.paymentVerifiedAt; a.paymentVerifiedBy = prev.paymentVerifiedBy;
     a.applicationFeeCollectedByMuni = prev.applicationFeeCollectedByMuni; a.applicationFeeCollectedByMuniDate = prev.applicationFeeCollectedByMuniDate;
     renderAppDetail();
     return;
@@ -50013,6 +50054,7 @@ async function unverifyPayment(){
   const prevU = { paymentVerified: a.paymentVerified, paymentVerifiedAt: a.paymentVerifiedAt, status: a.status, applicationFeeCollectedByMuni: a.applicationFeeCollectedByMuni, applicationFeeCollectedByMuniDate: a.applicationFeeCollectedByMuniDate };
   a.paymentVerified = false;
   a.paymentVerifiedAt = '';
+  a.paymentVerifiedBy = null;
   if(a.status === 'Payment Received') a.status = 'Submitted';
   if(isManualEntryForFee){
     a.applicationFeeCollectedByMuni = false;
@@ -50473,6 +50515,7 @@ function toggleVenueApproved(checked){
   // SLA stage (see computeSlaBreaches) — there's no separate inspection
   // workflow step, this checkbox already carries that meaning.
   a.venueApprovedAt = checked ? new Date().toISOString() : '';
+  a.venueApprovedBy = checked ? { id: currentUser.id, name: currentUser.name, email: currentUser.email, role: currentUser.role } : null;
   muni_showToast(`Venue ${checked ? 'approved' : 'approval removed'} for ${a.appNumber}.`);
   persistIfFromStorage(a);
   renderAppDetail();
@@ -50777,6 +50820,7 @@ async function setFinalStatus(status){
   // record), unlike every earlier stage (paymentVerifiedAt/
   // recommendationMadeAt/etc. -- see the SLA fields above).
   a.decidedAt = new Date().toISOString();
+  a.finalDecidedBy = { id: currentUser.id, name: currentUser.name, email: currentUser.email, role: currentUser.role };
 
   const applicantEmail = a.raw && a.raw.applicant && a.raw.applicant.email;
   const applicantName = a.raw && a.raw.applicant && a.raw.applicant.name;
@@ -51399,6 +51443,9 @@ async function loadSubmittedApplications(silent, btnId){
         municipalCredits: mcServerRows ? mcMerge(rec, mcServerRows) : (rec.municipalCredits || []),
         paymentSubmittedAt: rec.paymentSubmittedAt || '',
         paymentVerifiedAt: rec.paymentVerifiedAt || '',
+        paymentVerifiedBy: rec.paymentVerifiedBy || null,
+        venueApprovedBy: rec.venueApprovedBy || null,
+        finalDecidedBy: rec.finalDecidedBy || null,
         venueApprovedAt: rec.venueApprovedAt || '',
         recommendationMadeAt: rec.recommendationMadeAt || '',
         // Fix: these two were previously only ever read off the in-memory `a`
