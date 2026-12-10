@@ -7317,6 +7317,33 @@
   window.atdResetPermitFit = function(){
     document.querySelectorAll('.permit-doc[data-fit-zoom]').forEach(function(d){ d.style.zoom = ''; d.removeAttribute('data-fit-zoom'); });
   };
+  // Printed documents (notice of application, permits, payment advice) are written into
+  // #printArea and window.print() is called straight away. A logo or CEO signature is a
+  // large data: image that has not finished loading yet at that instant, so the browser
+  // printed the page without it. Wait (up to a few seconds) for the document's images to
+  // load before opening the print dialog, and keep the print styling on meanwhile.
+  (function(){
+    var nativePrint = window.print.bind(window);
+    window.print = function(){
+      var b = document.body, area = document.getElementById('printArea');
+      var cls = b ? ['printing-doc', 'printing-permit'].filter(function(c){ return b.classList.contains(c); }) : [];
+      var pending = (cls.length && area) ? Array.prototype.filter.call(area.querySelectorAll('img'), function(i){ return !(i.complete && i.naturalWidth > 0) && !!i.getAttribute('src'); }) : [];
+      if(!pending.length){ nativePrint(); return; }
+      var waits = pending.map(function(i){
+        return new Promise(function(res){
+          if(i.complete){ res(); return; }
+          i.addEventListener('load', res, { once: true });
+          i.addEventListener('error', res, { once: true });
+        });
+      });
+      Promise.race([Promise.all(waits), new Promise(function(res){ setTimeout(res, 6000); })]).then(function(){
+        // the caller's own timer may already have removed the print styling
+        cls.forEach(function(c){ b.classList.add(c); });
+        nativePrint();
+        setTimeout(function(){ cls.forEach(function(c){ b.classList.remove(c); }); }, 500);
+      });
+    };
+  })();
   window.addEventListener('beforeprint', function(){
     var b = document.body;
     if(b && (b.classList.contains('printing-permit') || b.classList.contains('printing-doc'))){
