@@ -57624,6 +57624,19 @@ function prefillFromPoa(){
   // "Address" field the applicant actually sees here.
   document.getElementById('venueAddress').value = [poaData.venueAddr1, poaData.venueAddr2, poaData.venueDistrict, poaData.venueParish].filter(Boolean).join(', ');
 
+  // Anything the Places of Amusement application did not have stays open for the
+  // applicant to type in here, instead of being locked on an empty value.
+  {
+    let opened = 0;
+    lockedIds.forEach(id => {
+      const el = document.getElementById(id);
+      if(el && !String(el.value || '').trim() && el.hasAttribute('readonly')){ el.removeAttribute('readonly'); if(id !== 'promoterAddr2') opened++; }
+    });
+    const parishEl = document.getElementById('promoterParish');
+    if(parishEl && !parishEl.value && parishEl.disabled){ parishEl.removeAttribute('disabled'); opened++; }
+    if(opened) bannerText.textContent += ' Some details were not on that application, so those fields are open for you to fill in.';
+  }
+
   // Venue owner details: only known when the applicant picked a venue from
   // the municipality's registered venues database on the POA side (see
   // buildApplicationRecord's venue.ownerName/ownerAddress/ownerPhone) — a
@@ -59583,16 +59596,33 @@ function jcfAnnual_mountDjSoundForms(){
   jcfAnnualDjSoundMounted = true;
 }
 
+// A detail that was not on the linked Places of Amusement application becomes a field the
+// applicant fills in; whatever they type is written back to poaData, which the rest of the
+// Annual wizard (review page and submission) already reads from.
+function jcfAnnual_setPoaField(field, value){
+  if(!poaData) return;
+  poaData[field] = String(value || '').trim();
+}
+window.jcfAnnual_setPoaField = jcfAnnual_setPoaField;
+const jcfAnnualOpenFields = new Set();   // fields that were empty on the linked application, so stay editable
+function jcfAnnual_poaInput(field, value){
+  jcfAnnualOpenFields.add(field);
+  return `<input type="text" data-poa-field="${jcf_escapeHtml(field)}" value="${jcf_escapeHtml(value || '')}" placeholder="Enter here" oninput="jcfAnnual_setPoaField('${jcf_escapeHtml(field)}', this.value)" style="width:100%;">`;
+}
+function jcfAnnual_poaRow(label, field, value){
+  if(value && !jcfAnnualOpenFields.has(field)) return reviewRow(label, value);
+  return `<div class="review-row"><div class="rr-label">${jcf_escapeHtml(label)}</div><div class="rr-value">${jcfAnnual_poaInput(field, value)}</div></div>`;
+}
 function jcfAnnual_prefill(){
   const todayIso = new Date().toISOString().slice(0,10);
   document.getElementById('jcfAnnual_licencePeriodLabel').textContent = jcf_fiscalYearLabel(todayIso);
 
   const isCompany = poaData.applicantType === 'Company';
   let applicantHtml =
-    reviewRow(isCompany ? 'Company name' : 'Full name', poaData.applicantName) +
-    reviewRow('Phone number', poaData.applicantPhone) +
-    reviewRow('Tax Registration Number', poaData.applicantTrn) +
-    reviewRow('Address', [poaData.applicantAddr1, poaData.applicantAddr2, poaData.applicantDistrict, poaData.applicantParish].filter(Boolean).join(', '));
+    jcfAnnual_poaRow(isCompany ? 'Company name' : 'Full name', 'applicantName', poaData.applicantName) +
+    jcfAnnual_poaRow('Phone number', 'applicantPhone', poaData.applicantPhone) +
+    jcfAnnual_poaRow('Tax Registration Number', 'applicantTrn', poaData.applicantTrn) +
+    jcfAnnual_poaRow('Address', 'applicantAddr1', [poaData.applicantAddr1, poaData.applicantAddr2, poaData.applicantDistrict, poaData.applicantParish].filter(Boolean).join(', '));
   if(isCompany){
     applicantHtml += (poaData.directors && poaData.directors.length)
       ? poaData.directors.map(d => reviewRow('Director', [d.name, d.title, d.phone, d.trn ? 'TRN ' + d.trn : ''].filter(Boolean).join(' · '))).join('')
@@ -59602,10 +59632,18 @@ function jcfAnnual_prefill(){
 
   // Section 2 — all pulled straight from the linked POA application per the
   // design spec ("grab from POA"); read-only, not editable here.
-  document.getElementById('jcfAnnual_businessTypeDisplay').textContent = poaData.businessType || 'N/A';
-  document.getElementById('jcfAnnual_registrationOfUseDisplay').textContent = poaData.registrationOfUse || 'N/A';
-  document.getElementById('jcfAnnual_businessNameDisplay').textContent = poaData.venueName || 'N/A';
-  document.getElementById('jcfAnnual_businessAddressDisplay').textContent = [poaData.venueAddr1, poaData.venueAddr2, poaData.venueDistrict, poaData.venueParish].filter(Boolean).join(', ') || 'N/A';
+  // Details the Places of Amusement application did not have become a field the applicant fills in.
+  const annualSection2 = [
+    ['jcfAnnual_businessTypeDisplay', 'businessType', poaData.businessType],
+    ['jcfAnnual_registrationOfUseDisplay', 'registrationOfUse', poaData.registrationOfUse],
+    ['jcfAnnual_businessNameDisplay', 'venueName', poaData.venueName],
+    ['jcfAnnual_businessAddressDisplay', 'venueAddr1', [poaData.venueAddr1, poaData.venueAddr2, poaData.venueDistrict, poaData.venueParish].filter(Boolean).join(', ')]
+  ];
+  annualSection2.forEach(([id, field, val]) => {
+    const el = document.getElementById(id);
+    if(val && !jcfAnnualOpenFields.has(field)){ el.textContent = val; }
+    else { el.innerHTML = jcfAnnual_poaInput(field, field === 'venueAddr1' ? poaData.venueAddr1 : val); }
+  });
   jcfAnnual_renderPropertyOwnerSummary();
 
   jcfAnnual_renderActivityCheckboxes();
@@ -60595,6 +60633,19 @@ function jfbPrefillFromPoa(){
   // only ever displayed this read-only, so it's combined into the one
   // "Address" field the applicant actually sees here.
   document.getElementById('jfbF_venueAddress').value = [poaData.venueAddr1, poaData.venueAddr2, poaData.venueDistrict, poaData.venueParish].filter(Boolean).join(', ');
+
+  // Anything the Places of Amusement application did not have stays open for the
+  // applicant to type in here, instead of being locked on an empty value.
+  {
+    let opened = 0;
+    lockedIds.forEach(id => {
+      const el = document.getElementById(id);
+      if(el && !String(el.value || '').trim() && el.hasAttribute('readonly')){ el.removeAttribute('readonly'); if(id !== 'jfbF_promoterAddr2') opened++; }
+    });
+    const parishEl = document.getElementById('jfbF_promoterParish');
+    if(parishEl && !parishEl.value && parishEl.disabled){ parishEl.removeAttribute('disabled'); opened++; }
+    if(opened) bannerText.textContent += ' Some details were not on that application, so those fields are open for you to fill in.';
+  }
 
   // Venue owner details: only known when the applicant picked a venue from
   // the municipality's registered venues database on the POA side (see
