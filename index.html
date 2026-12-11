@@ -12817,6 +12817,16 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     </div>
 
     <div class="field-group">
+      <label for="manualAppUseOfVenue">Use of venue</label>
+      <select id="manualAppUseOfVenue">
+        <option value="">Select an option</option>
+        <option>Grounds Only</option>
+        <option>Building Only</option>
+        <option>Grounds and Building</option>
+      </select>
+    </div>
+
+    <div class="field-group">
       <label for="manualAppNote">Internal note (optional)</label>
       <textarea id="manualAppNote" rows="2" placeholder="Anything useful for your records — not shown to the applicant."></textarea>
     </div>
@@ -17094,9 +17104,9 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
           </div>
         </div>
 
-        <div class="panel">
+        <div class="panel" id="jcfd_rolePermsPanel">
           <div class="panel-head"><h2>Role Permissions</h2></div>
-          <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 18px;">Choose what each role can do. The Police Chief always has full access; only the Chief can change Supervisor and Officer/Station permissions.</p>
+          <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 18px;">Choose what each role can do. The Police Chief always has full access; only the Chief can change Supervisor and Officer/Station permissions. Staff-account and station management are given to individual Supervisor accounts instead (Add / Edit staff).</p>
           <div style="overflow-x:auto;">
             <table>
               <thead><tr><th>Permission</th><th>Police Chief</th><th>Police Supervisor</th><th>Police Officer/Station</th></tr></thead>
@@ -17289,7 +17299,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       <div class="page hidden" id="jcfd_page-stations">
         <div class="panel">
           <div class="panel-head"><h2>Police Stations</h2><span id="jcfd_stationCount" style="font-size:13px; color:var(--text-muted);"></span></div>
-          <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 16px;">The stations listed here are what an applicant in your parish chooses from in the <strong>Local Police Station</strong> dropdown on the JCF application form. Only the Police Chief can change this list. A station set to Inactive stops appearing on new applications; applications already submitted keep the station their applicant chose.</p>
+          <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 16px;">The stations listed here are what an applicant in your parish chooses from in the <strong>Local Police Station</strong> dropdown on the JCF application form. Only the Police Chief, or a Supervisor the Chief has permitted, can change this list. A station set to Inactive stops appearing on new applications; applications already submitted keep the station their applicant chose.</p>
           <div class="info-banner" style="margin:0 0 16px;">
             <label class="checkbox-row" style="margin:0;"><input type="checkbox" id="jcfd_autoRoute" checked onchange="jcfd_setAutoRoute(this.checked)"> <span><strong>Route new applications to the applicant's chosen station.</strong> Each one is assigned to the least-busy active officer linked to that station. A Supervisor can still reassign it to anyone.</span></label>
           </div>
@@ -17375,6 +17385,12 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       <select id="jcfd_editUserStation"></select>
       <div class="field-hint" style="font-size:12.5px; color:var(--text-muted); margin-top:4px;">Applications that applicants send to this station are routed to the officers linked to it.</div>
     </div>
+    <div class="field-group hidden" id="jcfd_editUserAcctPermsGroup">
+      <label>Extra access for this Supervisor</label>
+      <label class="checkbox-row" style="margin:6px 0 0;"><input type="checkbox" id="jcfd_editUserPermManageUsers"> <span><strong>Manage staff accounts</strong> — add and delete accounts, suspend, and edit names, emails, roles and stations</span></label>
+      <label class="checkbox-row" style="margin:6px 0 0;"><input type="checkbox" id="jcfd_editUserPermManageStations"> <span><strong>Manage police stations</strong> — add, rename, activate / deactivate and remove stations, and set routing</span></label>
+      <div class="field-hint" style="font-size:12.5px; color:var(--text-muted); margin-top:4px;">Only you, as Police Chief, can give or take away these. Neither lets this person change your own account.</div>
+    </div>
     <div class="modal-actions">
       <button class="btn" onclick="jcfd_closeEditUserModal()">Cancel</button>
       <button class="btn btn-primary" onclick="jcfd_saveEditUser()">Save changes</button>
@@ -17409,6 +17425,12 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       <label for="jcfd_userStation">Police station <span style="color:var(--red)">*</span></label>
       <select id="jcfd_userStation"></select>
       <div class="field-hint" id="jcfd_userStationNote" style="font-size:12.5px; color:var(--text-muted); margin-top:4px;">Applications that applicants send to this station are routed to the officers linked to it.</div>
+    </div>
+    <div class="field-group hidden" id="jcfd_userAcctPermsGroup">
+      <label>Extra access for this Supervisor</label>
+      <label class="checkbox-row" style="margin:6px 0 0;"><input type="checkbox" id="jcfd_userPermManageUsers"> <span><strong>Manage staff accounts</strong> — add and delete accounts, suspend, and edit names, emails, roles and stations</span></label>
+      <label class="checkbox-row" style="margin:6px 0 0;"><input type="checkbox" id="jcfd_userPermManageStations"> <span><strong>Manage police stations</strong> — add, rename, activate / deactivate and remove stations, and set routing</span></label>
+      <div class="field-hint" style="font-size:12.5px; color:var(--text-muted); margin-top:4px;">Only you, as Police Chief, can give or take away these. Neither lets this person change your own account.</div>
     </div>
     <div class="modal-actions">
       <button class="btn" onclick="jcfd_closeUserModal()">Cancel</button>
@@ -20579,9 +20601,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     document.getElementById('jcfd_sidebarAvatar').textContent = (user.name || '?').charAt(0).toUpperCase();
     document.getElementById('jcfd_sidebarUserName').textContent = user.name;
     document.getElementById('jcfd_sidebarUserRole').textContent = user.role;
-    document.getElementById('jcfd_navUsers').classList.toggle('hidden', user.role !== JCFD_ROLE_CHIEF);
     document.getElementById('jcfd_navSettings').classList.toggle('hidden', user.role !== JCFD_ROLE_CHIEF);
-    document.getElementById('jcfd_navStations').classList.toggle('hidden', user.role !== JCFD_ROLE_CHIEF);
     document.getElementById('jcfd_navArchive').classList.toggle('hidden', user.role !== JCFD_ROLE_CHIEF);
     await jcfd_loadRolePermissions();
     jcfd_applyNavPermissions();
@@ -20776,12 +20796,12 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   window.jcfd_logout = jcfd_logout;
 
   function jcfd_goPage(page){
-    const guardedPerm = { watchlist:'watchlist', permits:'permits', signatures:'signatures', reports:'reports', eventsCalendar:'eventsCalendar', slaBreaches:'slaBreaches', esVenues:'esVenues' };
+    const guardedPerm = { watchlist:'watchlist', permits:'permits', signatures:'signatures', reports:'reports', eventsCalendar:'eventsCalendar', slaBreaches:'slaBreaches', esVenues:'esVenues', users:'manageUsers', stations:'manageStations' };
     if(guardedPerm[page] && !jcfd_hasPerm(guardedPerm[page])){
       jcfd_showToast("You don't have permission to view this page.");
       page = 'dashboard';
     }
-    if((page === 'users' || page === 'settings' || page === 'stations' || page === 'archive') && !(jcfdCurrentUser && jcfdCurrentUser.role === JCFD_ROLE_CHIEF)){
+    if((page === 'settings' || page === 'archive') && !(jcfdCurrentUser && jcfdCurrentUser.role === JCFD_ROLE_CHIEF)){
       jcfd_showToast("You don't have permission to view this page.");
       page = 'dashboard';
     }
@@ -20796,7 +20816,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     if(page === 'watchlist') jcfd_renderWatchlist();
     if(page === 'permits') jcfd_renderPermitsList();
     if(page === 'signatures') jcfd_loadSignature();
-    if(page === 'users'){ jcfd_renderUsers(); jcfd_loadStations().then(jcfd_renderUsers).catch(()=>{}); jcfd_renderRolePermissions(); }
+    if(page === 'users'){ const rpp = document.getElementById('jcfd_rolePermsPanel'); if(rpp) rpp.classList.toggle('hidden', !(jcfdCurrentUser && jcfdCurrentUser.role === JCFD_ROLE_CHIEF)); jcfd_renderUsers(); jcfd_loadStations().then(jcfd_renderUsers).catch(()=>{}); jcfd_renderRolePermissions(); }
     if(page === 'reports') jcfd_renderReports();
     if(page === 'eventsCalendar') jcfd_goEventsCalendarPage();
     if(page === 'profile') jcfd_renderProfile();
@@ -24855,19 +24875,26 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     }
   }
 
-  // ---- Users & Roles (Chief only) ----
+  // ---- Users & Roles (Chief, or a Supervisor / Officer the Chief has permitted) ----
+  // Anyone permitted can manage Supervisor and Officer/Station accounts; the Police Chief's
+  // own account can only ever be touched by the Chief.
+  function jcfd_canManageUsers(){ return jcfd_hasPerm('manageUsers'); }
+  function jcfd_canTouchUser(u){
+    if(!u || !jcfd_canManageUsers()) return false;
+    return u.role !== JCFD_ROLE_CHIEF || (jcfdCurrentUser && jcfdCurrentUser.role === JCFD_ROLE_CHIEF);
+  }
   function jcfd_renderUsers(){
     const body = document.getElementById('jcfd_usersBody');
     if(!body || !jcfdCurrentBranch) return;
     const list = jcfdStaffUsers.filter(u => u.agencyId === jcfdCurrentBranch.id);
     body.innerHTML = list.map(u => `<tr>
       <td>${acctEscapeHtml(u.name)}${u.status!=='Active' ? ' <span class="badge badge-gray">Suspended</span>' : ''}</td>
-      <td>${acctEscapeHtml(u.role)}</td>
+      <td>${acctEscapeHtml(u.role)}${u.accountPerms && u.accountPerms.manageUsers === true && u.role === JCFD_ROLE_SUPERVISOR ? '<div><span class="badge badge-blue" title="Can add, delete and edit staff accounts">Manages staff</span></div>' : ''}${u.accountPerms && u.accountPerms.manageStations === true && u.role === JCFD_ROLE_SUPERVISOR ? '<div><span class="badge badge-blue" title="Can manage police stations">Manages stations</span></div>' : ''}</td>
       <td>${u.role === JCFD_ROLE_OFFICER ? (u.stationId && jcfd_stationNameById(u.stationId) ? acctEscapeHtml(jcfd_stationNameById(u.stationId)) : '<span class="badge badge-amber" title="Applications are not routed to this account until a station is chosen (Edit)">Not linked</span>') : '—'}</td>
       <td>${acctEscapeHtml(u.email)}</td>
       <td class="row-actions">
-        <button class="btn btn-sm" onclick="jcfd_openEditUserModal(${u.id})">Edit</button>
-        ${u.role !== JCFD_ROLE_CHIEF ? `<button class="btn btn-sm" onclick="jcfd_toggleUserStatus(${u.id})">${u.status==='Active'?'Suspend':'Reactivate'}</button> <button class="btn btn-sm" onclick="jcfd_deleteUser(${u.id})" ${u.id === (jcfdCurrentUser && jcfdCurrentUser.id) ? 'disabled' : ''}>Delete</button>` : ''}
+        ${jcfd_canTouchUser(u) ? `<button class="btn btn-sm" onclick="jcfd_openEditUserModal(${u.id})">Edit</button>` : ''}
+        ${u.role !== JCFD_ROLE_CHIEF ? `<button class="btn btn-sm" onclick="jcfd_toggleUserStatus(${u.id})" ${u.id === (jcfdCurrentUser && jcfdCurrentUser.id) ? 'disabled' : ''}>${u.status==='Active'?'Suspend':'Reactivate'}</button> <button class="btn btn-sm" onclick="jcfd_deleteUser(${u.id})" ${u.id === (jcfdCurrentUser && jcfdCurrentUser.id) ? 'disabled' : ''}>Delete</button>` : ''}
       </td>
     </tr>`).join('');
   }
@@ -24876,6 +24903,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   async function jcfd_toggleUserStatus(id){
     const u = jcfdStaffUsers.find(x => x.id === id);
     if(!u) return;
+    if(!jcfd_canTouchUser(u) || u.role === JCFD_ROLE_CHIEF || (jcfdCurrentUser && u.id === jcfdCurrentUser.id)){ jcfd_showToast('You don\'t have permission to manage staff accounts.'); return; }
     u.status = u.status === 'Active' ? 'Suspended' : 'Active';
     await window.atdSaveJcfdUser(u);
     jcfd_renderUsers();
@@ -24893,6 +24921,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     }
     const u = jcfdStaffUsers.find(x => x.id === id);
     if(!u) return;
+    if(!jcfd_canTouchUser(u) || u.role === JCFD_ROLE_CHIEF){ jcfd_showToast('You don\'t have permission to manage staff accounts.'); return; }
     if(!(await window.atdConfirm(`Remove ${u.name}?`))) return;
     jcfdStaffUsers = jcfdStaffUsers.filter(x => x.id !== id);
     await window.atdDeleteJcfdUser(u.agencyId, id);
@@ -24911,6 +24940,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   function jcfd_openEditUserModal(id){
     const u = jcfdStaffUsers.find(x => x.id === id);
     if(!u) return;
+    if(!jcfd_canTouchUser(u)){ jcfd_showToast('You don\'t have permission to manage staff accounts.'); return; }
     jcfdEditingUserId = id;
     const isChief = u.role === JCFD_ROLE_CHIEF;
     document.getElementById('jcfd_editUserName').value = u.name || '';
@@ -24922,6 +24952,10 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     document.getElementById('jcfd_editUserChiefNote').classList.toggle('hidden', !isChief);
     document.getElementById('jcfd_editUserEmailNote').classList.toggle('hidden', isChief);
     document.getElementById('jcfd_editUserStationGroup').classList.toggle('hidden', isChief || roleSel.value !== JCFD_ROLE_OFFICER);
+    const ap = u.accountPerms || {};
+    document.getElementById('jcfd_editUserPermManageUsers').checked = ap.manageUsers === true;
+    document.getElementById('jcfd_editUserPermManageStations').checked = ap.manageStations === true;
+    document.getElementById('jcfd_editUserAcctPermsGroup').classList.toggle('hidden', !(jcfd_isChiefUser() && !isChief && roleSel.value === JCFD_ROLE_SUPERVISOR));
     document.getElementById('jcfd_editUserModal').classList.remove('hidden');
     jcfd_loadStations().then(() => {
       if(jcfdEditingUserId !== id) return;
@@ -24932,6 +24966,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   function jcfd_editUserRoleChanged(){
     const isOfficer = document.getElementById('jcfd_editUserRole').value === JCFD_ROLE_OFFICER;
     document.getElementById('jcfd_editUserStationGroup').classList.toggle('hidden', !isOfficer);
+    document.getElementById('jcfd_editUserAcctPermsGroup').classList.toggle('hidden', !(jcfd_isChiefUser() && document.getElementById('jcfd_editUserRole').value === JCFD_ROLE_SUPERVISOR));
     if(isOfficer && !document.getElementById('jcfd_editUserStation').options.length) jcfd_fillStationSelect('jcfd_editUserStation', '');
   }
   window.jcfd_editUserRoleChanged = jcfd_editUserRoleChanged;
@@ -24939,9 +24974,9 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   window.jcfd_closeEditUserModal = jcfd_closeEditUserModal;
 
   async function jcfd_saveEditUser(){
-    if(!jcfdCurrentUser || jcfdCurrentUser.role !== JCFD_ROLE_CHIEF){ jcfd_showToast('Only the Police Chief can edit staff accounts.'); return; }
     const u = jcfdStaffUsers.find(x => x.id === jcfdEditingUserId);
     if(!u){ jcfd_closeEditUserModal(); return; }
+    if(!jcfd_canTouchUser(u)){ jcfd_showToast('You don\'t have permission to edit this staff account.'); return; }
     const isChief = u.role === JCFD_ROLE_CHIEF;
     const name = document.getElementById('jcfd_editUserName').value.trim().replace(/\s+/g, ' ');
     const email = isChief ? u.email : document.getElementById('jcfd_editUserEmail').value.trim().toLowerCase();
@@ -24956,9 +24991,15 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     await jcfd_loadStations();
     const stationId = (isChief || role !== JCFD_ROLE_OFFICER) ? '' : document.getElementById('jcfd_editUserStation').value;
     if(!isChief && role === JCFD_ROLE_OFFICER && jcfdStations.some(x => x.active !== false) && !stationId){ jcfd_showToast('Choose the police station this officer works from.'); return; }
+    const oldAp = u.accountPerms || {};
+    // Only the Chief can change extra access, and only a Supervisor can hold it.
+    let newAp = { manageUsers: oldAp.manageUsers === true, manageStations: oldAp.manageStations === true };
+    if(jcfd_isChiefUser()) newAp = { manageUsers: !!document.getElementById('jcfd_editUserPermManageUsers').checked, manageStations: !!document.getElementById('jcfd_editUserPermManageStations').checked };
+    if(role !== JCFD_ROLE_SUPERVISOR || isChief) newAp = { manageUsers: false, manageStations: false };
     const before = { name: u.name, email: u.email, role: u.role, stationId: u.stationId || '' };
-    if(before.name === name && before.email === email && before.role === role && before.stationId === stationId){ jcfd_closeEditUserModal(); jcfd_showToast('No changes to save.'); return; }
-    const updated = Object.assign({}, u, { name, email, role, stationId });
+    const permsChanged = newAp.manageUsers !== (oldAp.manageUsers === true) || newAp.manageStations !== (oldAp.manageStations === true);
+    if(before.name === name && before.email === email && before.role === role && before.stationId === stationId && !permsChanged){ jcfd_closeEditUserModal(); jcfd_showToast('No changes to save.'); return; }
+    const updated = Object.assign({}, u, { name, email, role, stationId, accountPerms: newAp });
     try{ await window.atdSaveJcfdUser(updated); }
     catch(e){ jcfd_showToast('Could not save the changes right now. Please try again.'); return; }
     Object.assign(u, updated);
@@ -24972,6 +25013,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     if(before.email !== email) changes.push(`email ${before.email} -> ${email}`);
     if(before.role !== role) changes.push(`role ${before.role} -> ${role}`);
     if(before.stationId !== stationId) changes.push(`station "${jcfd_stationNameById(before.stationId) || 'none'}" -> "${jcfd_stationNameById(stationId) || 'none'}"`);
+    if(permsChanged) changes.push(`extra access: manage staff ${oldAp.manageUsers === true ? 'on' : 'off'} -> ${newAp.manageUsers ? 'on' : 'off'}, manage stations ${oldAp.manageStations === true ? 'on' : 'off'} -> ${newAp.manageStations ? 'on' : 'off'}`);
     if(window.atdLogAudit) await window.atdLogAudit({ portal: 'jcf', actor: jcfdCurrentUser.email, actorRole: jcfdCurrentUser.role, action: 'user.edit', details: `Edited staff account ${before.email}: ${changes.join('; ')}.`, muniId: jcfdCurrentBranch ? jcfdCurrentBranch.id : null });
     if(jcfdCurrentUser.id === u.id) jcfdCurrentUser.name = name;
     jcfd_closeEditUserModal();
@@ -24983,13 +25025,17 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   function jcfd_userRoleChanged(){
     const isOfficer = document.getElementById('jcfd_userRole').value === JCFD_ROLE_OFFICER;
     document.getElementById('jcfd_userStationGroup').classList.toggle('hidden', !isOfficer);
+    document.getElementById('jcfd_userAcctPermsGroup').classList.toggle('hidden', !(jcfd_isChiefUser() && document.getElementById('jcfd_userRole').value === JCFD_ROLE_SUPERVISOR));
   }
   window.jcfd_userRoleChanged = jcfd_userRoleChanged;
   async function jcfd_openUserModal(){
+    if(!jcfd_canManageUsers()){ jcfd_showToast('You don\'t have permission to manage staff accounts.'); return; }
     document.getElementById('jcfd_userName').value = '';
     document.getElementById('jcfd_userEmail').value = '';
     document.getElementById('jcfd_userPassword').value = JCFD_DEMO_PASSWORD;
     document.getElementById('jcfd_userRole').value = JCFD_ROLE_SUPERVISOR;
+    document.getElementById('jcfd_userPermManageUsers').checked = false;
+    document.getElementById('jcfd_userPermManageStations').checked = false;
     jcfd_userRoleChanged();
     document.getElementById('jcfd_userModal').classList.remove('hidden');
     await jcfd_loadStations();
@@ -25000,6 +25046,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   window.jcfd_closeUserModal = jcfd_closeUserModal;
 
   async function jcfd_saveUser(){
+    if(!jcfd_canManageUsers()){ jcfd_showToast('You don\'t have permission to manage staff accounts.'); return; }
+    if(document.getElementById('jcfd_userRole').value === JCFD_ROLE_CHIEF){ jcfd_showToast('Choose Supervisor or Officer/Station.'); return; }
     const name = document.getElementById('jcfd_userName').value.trim();
     const email = document.getElementById('jcfd_userEmail').value.trim().toLowerCase();
     const role = document.getElementById('jcfd_userRole').value;
@@ -25010,6 +25058,10 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     if(role === JCFD_ROLE_OFFICER && jcfdStations.some(x => x.active !== false) && !stationId){ jcfd_showToast('Choose the police station this officer works from.'); return; }
     const newId = jcfdStaffUsers.length ? Math.max(...jcfdStaffUsers.map(u=>u.id)) + 1 : 1;
     const record = { id: newId, agencyId: jcfdCurrentBranch.id, name, email, role, status:'Active', stationId: stationId || '', created: new Date().toISOString().slice(0,10) };
+    // Extra per-account access: only the Chief can grant it, and only to a Supervisor.
+    if(jcfd_isChiefUser() && role === JCFD_ROLE_SUPERVISOR){
+      record.accountPerms = { manageUsers: !!document.getElementById('jcfd_userPermManageUsers').checked, manageStations: !!document.getElementById('jcfd_userPermManageStations').checked };
+    }
     jcfdStaffUsers.push(record);
     await window.atdSaveJcfdUser(record);
     // Phase 1b: pre-authorize this email for the real backend so that when
@@ -25053,6 +25105,12 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     // The Chief always can; the Chief can give it to a Supervisor or Officer/Station.
     { key: 'esVenues', label: 'Manage Enhanced Security listed venues' }
   ];
+  // Per-ACCOUNT permissions (not per role): the Police Chief ticks these on a single
+  // Supervisor's account in Users & Roles, and only that person gets them.
+  //   manageUsers    - add, delete, suspend and edit Supervisor / Officer-Station accounts
+  //                    (including email addresses); the Chief's own account is never touched
+  //   manageStations - the Stations page: add, rename, activate / deactivate, remove, routing
+  const JCFD_ACCOUNT_PERMS = ['manageUsers', 'manageStations'];
   const JCFD_ROLE_PERMISSION_DEFAULTS = {
     [JCFD_ROLE_CHIEF]: { checklist: true, watchlist: true, permits: true, signatures: true, decide: true, decideCapped: true, reports: true, eventsCalendar: true, slaBreaches: true, manualEntry: true, esVenues: true },
     [JCFD_ROLE_SUPERVISOR]: { checklist: true, watchlist: true, permits: true, signatures: false, decide: false, decideCapped: false, reports: true, eventsCalendar: true, slaBreaches: true, manualEntry: true, esVenues: false },
@@ -25063,6 +25121,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   function jcfd_hasPerm(key){
     if(!jcfdCurrentUser) return false;
     if(jcfdCurrentUser.role === JCFD_ROLE_CHIEF) return true;
+    if(JCFD_ACCOUNT_PERMS.indexOf(key) !== -1) return !!(jcfdCurrentUser.accountPerms && jcfdCurrentUser.accountPerms[key] === true);
     return !!(jcfdRolePermissions && jcfdRolePermissions[jcfdCurrentUser.role] && jcfdRolePermissions[jcfdCurrentUser.role][key]);
   }
   window.jcfd_hasPerm = jcfd_hasPerm;
@@ -25125,6 +25184,11 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     const eventsCalendarNav = document.getElementById('jcfd_navEventsCalendar');
     const slaBreachesNav = document.getElementById('jcfd_navSlaBreaches');
     if(slaBreachesNav) slaBreachesNav.classList.toggle('hidden', !jcfd_hasPerm('slaBreaches'));
+    // Staff accounts / Stations: the Chief, or a Supervisor / Officer the Chief has permitted.
+    const usersNav = document.getElementById('jcfd_navUsers');
+    if(usersNav) usersNav.classList.toggle('hidden', !jcfd_hasPerm('manageUsers'));
+    const stationsNav = document.getElementById('jcfd_navStations');
+    if(stationsNav) stationsNav.classList.toggle('hidden', !jcfd_hasPerm('manageStations'));
     // The Chief manages the venue list inside Settings; Supervisors / Officer-Station get their own page once permitted.
     const esVenuesNav = document.getElementById('jcfd_navEsVenues');
     if(esVenuesNav) esVenuesNav.classList.toggle('hidden', !(jcfd_hasPerm('esVenues') && jcfdCurrentUser.role !== JCFD_ROLE_CHIEF));
@@ -25299,6 +25363,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     jcfdStations = list;
   }
   function jcfd_isChiefUser(){ return !!jcfdCurrentUser && jcfdCurrentUser.role === JCFD_ROLE_CHIEF; }
+  // Chief, or a Supervisor / Officer the Chief has permitted to manage stations.
+  function jcfd_canManageStations(){ return jcfd_hasPerm('manageStations'); }
   async function jcfd_stationAudit(action, details){
     if(!window.atdLogAudit) return;
     try{ await window.atdLogAudit({ portal: 'jcf', actor: jcfdCurrentUser.email, actorRole: jcfdCurrentUser.role, action, details, muniId: jcfdCurrentBranch ? jcfdCurrentBranch.id : null }); }catch(e){}
@@ -25343,7 +25409,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     const err = document.getElementById('jcfd_stationError');
     const fail = m => { if(err){ err.textContent = m; err.classList.remove('hidden'); } };
     if(err) err.classList.add('hidden');
-    if(!jcfd_isChiefUser()){ jcfd_showToast('Only the Police Chief can change the station list.'); return; }
+    if(!jcfd_canManageStations()){ jcfd_showToast('You don\'t have permission to change the station list.'); return; }
     const name = (document.getElementById('jcfd_stationName').value || '').trim().replace(/\s+/g, ' ');
     if(!name) return fail('Enter the station name.');
     if(!jcfd_stationNorm(name)) return fail('The station name needs at least one letter or number.');
@@ -25361,7 +25427,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   function jcfd_editStation(id){ jcfdStationEditId = String(id); jcfd_renderStations(); }
   function jcfd_cancelStationEdit(){ jcfdStationEditId = null; jcfd_renderStations(); }
   async function jcfd_saveStationEdit(id){
-    if(!jcfd_isChiefUser()){ jcfd_showToast('Only the Police Chief can change the station list.'); return; }
+    if(!jcfd_canManageStations()){ jcfd_showToast('You don\'t have permission to change the station list.'); return; }
     const name = (document.getElementById('jcfd_stationEditName').value || '').trim().replace(/\s+/g, ' ');
     if(!name || !jcfd_stationNorm(name)){ jcfd_showToast('Enter the station name.'); return; }
     await jcfd_loadStations();
@@ -25377,7 +25443,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     jcfd_showToast('Station updated.');
   }
   async function jcfd_toggleStation(id){
-    if(!jcfd_isChiefUser()){ jcfd_showToast('Only the Police Chief can change the station list.'); return; }
+    if(!jcfd_canManageStations()){ jcfd_showToast('You don\'t have permission to change the station list.'); return; }
     await jcfd_loadStations();
     const st = jcfdStations.find(x => String(x.id) === String(id));
     if(!st) return jcfd_renderStations();
@@ -25392,7 +25458,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     await jcfd_renderStations();
   }
   async function jcfd_removeStation(id){
-    if(!jcfd_isChiefUser()){ jcfd_showToast('Only the Police Chief can change the station list.'); return; }
+    if(!jcfd_canManageStations()){ jcfd_showToast('You don\'t have permission to change the station list.'); return; }
     await jcfd_loadStations();
     const st = jcfdStations.find(x => String(x.id) === String(id));
     if(!st) return jcfd_renderStations();
@@ -25407,7 +25473,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     jcfd_showToast('Station removed.');
   }
   async function jcfd_setAutoRoute(on){
-    if(!jcfd_isChiefUser()){ jcfd_showToast('Only the Police Chief can change routing.'); await jcfd_renderStations(); return; }
+    if(!jcfd_canManageStations()){ jcfd_showToast('You don\'t have permission to change routing.'); await jcfd_renderStations(); return; }
     await jcfd_loadStations();
     jcfdAutoRoute = !!on;
     try{ await jcfd_saveStations(jcfdStations); }
@@ -46752,6 +46818,7 @@ async function muni_openManualAppModal(opts){
   document.getElementById('manualAppVenueAddr2').value = '';
   document.getElementById('manualAppVenueMaxParking').value = '';
   document.getElementById('manualAppNote').value = '';
+  document.getElementById('manualAppUseOfVenue').value = '';
   document.getElementById('manualAppError').classList.add('hidden');
 
   const parishSelect = document.getElementById('manualAppParish');
@@ -47232,7 +47299,7 @@ async function muni_createManualApplication(){
       venue: {
         name: venueName, addr1: venueAddr1, addr2: venueAddr2, district: venueDistrict,
         maxCap: venueMaxCap, maxParking: venueMaxParking, totalBuildingCap: '', numBuildings: '',
-        useOfVenue: '', additionalParking: [],
+        useOfVenue: (document.getElementById('manualAppUseOfVenue') || {}).value || '', additionalParking: [],
         ownerName: pickedVenue ? (pickedVenue.ownerName || '') : '',
         ownerAddress: pickedVenue ? (pickedVenue.ownerAddress || '') : '',
         ownerPhone: pickedVenue ? (pickedVenue.ownerPhone || '') : '',
@@ -47385,6 +47452,7 @@ async function muni_openManualAppEdit(){
     document.getElementById('manualAppVenueManualFields').classList.add('hidden');
   }
   set('manualAppNote', r.manualNote);
+  set('manualAppUseOfVenue', v.useOfVenue);
   document.getElementById('manualAppLateFee').checked = ctx.lateFeeAssessed;
   muniManualAppFeeCache = ctx.applicationFee;
   await muni_updateManualFeePreview();
@@ -47471,6 +47539,8 @@ async function muni_saveManualApplicationEdit(){
       changes.push('required documents' + (dropped.length ? ` (removed uploaded: ${dropped.join(', ')})` : ''));
     }
 
+    // Use of venue
+    { const nu = val('manualAppUseOfVenue'); chg('use of venue', ov.useOfVenue, nu); rec.venue = Object.assign({}, rec.venue, { useOfVenue: nu }); }
     // Venue
     let venueName = ov.name, pickedVenue = null;
     if(ctx.typed){
