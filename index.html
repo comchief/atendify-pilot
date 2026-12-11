@@ -14862,6 +14862,11 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             </div>
             <input type="file" id="permissionLetterFile" accept="image/*,.pdf" style="display:none;" onchange="permissionLetterFileChosen(this)">
           </div>
+          <label class="checkbox-row" id="permissionLetterNaRow" style="margin-top:10px;">
+            <input type="checkbox" id="permissionLetterNa" onchange="permissionLetterNaChanged(this)">
+            <span>Not applicable to my event</span>
+          </label>
+          <div class="field-hint" id="permissionLetterNaHint" style="font-size:12.5px; color:var(--text-muted); margin-top:4px;">Tick this only if no proof of ownership or authorization is needed. A police officer will review it; if they disagree you will be asked to upload the document.</div>
         </div>
 
         <div class="section-title">Has owner ever breached the Noise Abatement Act?</div>
@@ -17453,6 +17458,22 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     <div class="modal-actions">
       <button class="btn" onclick="jcfd_closeWaiveModal()">Cancel</button>
       <button class="btn btn-primary" id="jcfd_waiveConfirmBtn" onclick="jcfd_confirmWaive()">Waive requirement</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay hidden" id="jcfd_naRejectModal">
+  <div class="modal-box">
+    <h3 id="jcfd_naRejectTitle">Reject "not applicable"</h3>
+    <p class="modal-sub">The applicant said this document does not apply to their event. If you reject that, they will be asked to upload it. Your reason is shown to them.</p>
+    <div class="field-group">
+      <label for="jcfd_naRejectReason">Reason <span class="required-mark">*</span></label>
+      <textarea id="jcfd_naRejectReason" rows="3" maxlength="500" placeholder="e.g. The venue is privately owned, so proof of ownership is needed"></textarea>
+    </div>
+    <div id="jcfd_naRejectError" class="info-banner warn hidden"></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="jcfd_closeNaRejectModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="jcfd_confirmNaReject()">Reject and request upload</button>
     </div>
   </div>
 </div>
@@ -22756,6 +22777,28 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       `<button class="btn btn-sm btn-primary" onclick="document.getElementById('jcfdManualDocUpload_${kind}').click()">${acctEscapeHtml(label)}</button>`;
   }
 
+  // "Not applicable" answers from the applicant, awaiting (or already given) the officer's decision.
+  function jcfd_naAccepted(doc){ return !!(doc && !doc.uploaded && doc.notApplicable === true && doc.status === 'Approved'); }
+  function jcfd_naRow(label, kind, status, canEdit){
+    if(status === 'Approved'){
+      return jcfd_docRow(label, { tag: { text: 'Not applicable — accepted', cls: 'badge-green' }, note: 'The applicant said this does not apply to their event, and an officer accepted it.' });
+    }
+    return jcfd_docRow(label, {
+      tag: { text: 'Marked not applicable', cls: 'badge-amber' },
+      note: 'The applicant says this does not apply to their event. Accept it, or reject it and they will have to upload the document.',
+      actions: canEdit ? jcfd_docBtn('Accept', `jcfd_acceptNa('${kind}')`) + jcfd_docBtn('Reject', `jcfd_openNaRejectModal('${kind}')`) : ''
+    });
+  }
+  function jcfd_ownershipRow(rec, vi, isManualEntry){
+    const label = 'Proof of Ownership/Authorization';
+    if(vi.permissionLetterNotApplicable === true && !vi.permissionLetterFileName && (vi.permissionLetterStatus === 'Not Applicable' || vi.permissionLetterStatus === 'Approved')){
+      return jcfd_naRow(label, 'permissionLetter', vi.permissionLetterStatus, jcfd_hasPerm('checklist'));
+    }
+    if(!vi.permissionLetterFileName && vi.permissionLetterStatus === 'Rejected'){
+      return jcfd_docRow(label, { tag: { text: 'Rejected — awaiting upload', cls: 'badge-red' }, note: vi.permissionLetterOfficerNote ? ('Reason: ' + vi.permissionLetterOfficerNote) : '' });
+    }
+    return jcfd_detailRowDoc(label, vi.permissionLetterFileName, vi.permissionLetterStatus, 'permissionLetter', isManualEntry);
+  }
   function jcfd_jcfDocRow(rec, kind, label, doc){
     if(!rec.poaAppNumber){
       // Standalone filing: not required, but an officer who feels it is needed can attach (or replace) the file.
@@ -22776,6 +22819,9 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         noteHtml: `<div class="doc-note">${acctEscapeHtml('by ' + (w.by || 'an officer') + (w.at ? ' on ' + String(w.at).slice(0, 10) : ''))}${w.reason ? `<br>Reason: ${acctEscapeHtml(w.reason)}` : ''}</div>`,
         actions: canEdit ? jcfd_docBtn('Reinstate requirement', `jcfd_reinstateDoc('${kind}')`) : ''
       });
+    }
+    if(doc && !doc.uploaded && !doc.fileName && doc.notApplicable === true && (doc.status === 'Not Applicable' || doc.status === 'Approved')){
+      return jcfd_naRow(label, kind, doc.status, canEdit);
     }
     const needsDoc = !(doc && doc.fileName) || (doc && doc.status === 'Rejected');
     return jcfd_detailRowDoc(label, doc && doc.fileName, doc && doc.status, kind, false,
@@ -22838,6 +22884,82 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     jcfd_renderApplicationDetail();
   }
   window.jcfd_confirmWaive = jcfd_confirmWaive;
+
+  // ---- "Not applicable" answers: accept or reject ----
+  const JCFD_NA_LABELS = { permissionLetter: 'Proof of Ownership/Authorization', jams: 'JAMMS Approval', jcap: 'JCAP Approval' };
+  async function jcfd_naApply(kind, accept, reason){
+    const rec = await jcfd_getActiveApp();
+    if(!rec) return false;
+    const label = JCFD_NA_LABELS[kind];
+    if(kind === 'permissionLetter'){
+      rec.venueInfo = rec.venueInfo || {};
+      const vi = rec.venueInfo;
+      if(vi.permissionLetterStatus !== 'Not Applicable') return false;
+      vi.permissionLetterStatus = accept ? 'Approved' : 'Rejected';
+      vi.permissionLetterOfficerNote = accept ? '' : reason;
+      if(!accept) vi.permissionLetterNotApplicable = false;
+      await jcfd_saveActiveApp(rec);
+    } else {
+      if(!rec.poaAppNumber) return false;
+      const docName = kind === 'jams' ? 'JAMMS Approval' : 'JCAP Approval';
+      const poaR = await window.storage.get(`application:${rec.poaAppNumber}`, true);
+      const poaRec = (poaR && poaR.value) ? JSON.parse(poaR.value) : null;
+      const d = poaRec && poaRec.jcfDocuments && poaRec.jcfDocuments[docName];
+      if(!d || d.status !== 'Not Applicable') return false;
+      d.status = accept ? 'Approved' : 'Rejected';
+      d.officerNote = accept ? '' : reason;
+      if(!accept) d.notApplicable = false;
+      d.reviewedBy = jcfdCurrentUser.name; d.reviewedAt = new Date().toISOString();
+      await window.storage.set(`application:${rec.poaAppNumber}`, JSON.stringify(poaRec), true);
+    }
+    if(window.atdLogAudit){
+      await window.atdLogAudit({
+        portal: 'jcf', actor: jcfdCurrentUser.email, actorRole: jcfdCurrentUser.role,
+        action: accept ? 'document.naAccepted' : 'document.naRejected',
+        details: `${accept ? 'Accepted' : 'Rejected'} "not applicable" for ${label} on JCF application ${rec.jcfAppNumber || ''}${accept ? '' : ': ' + reason.slice(0, 200)}.`,
+        muniId: jcfdCurrentBranch ? jcfdCurrentBranch.id : null
+      });
+    }
+    return true;
+  }
+  async function jcfd_acceptNa(kind){
+    if(!jcfd_hasPerm('checklist')){ jcfd_showToast("You don't have permission to review documents."); return; }
+    if(!JCFD_NA_LABELS[kind]) return;
+    if(!(await window.atdConfirm(`Accept "not applicable" for ${JCFD_NA_LABELS[kind]}? The checklist will treat this requirement as satisfied.`))) return;
+    let ok = false;
+    try{ ok = await jcfd_naApply(kind, true, ''); }catch(e){ jcfd_showToast('Could not save. Please try again.'); return; }
+    if(!ok){ jcfd_showToast('This answer has already been reviewed. Refreshing.'); }
+    else jcfd_showToast(`${JCFD_NA_LABELS[kind]} accepted as not applicable.`);
+    jcfd_renderApplicationDetail();
+  }
+  window.jcfd_acceptNa = jcfd_acceptNa;
+  let jcfdNaRejectKind = null;
+  function jcfd_openNaRejectModal(kind){
+    if(!jcfd_hasPerm('checklist')){ jcfd_showToast("You don't have permission to review documents."); return; }
+    if(!JCFD_NA_LABELS[kind]) return;
+    jcfdNaRejectKind = kind;
+    document.getElementById('jcfd_naRejectTitle').textContent = 'Reject "not applicable" — ' + JCFD_NA_LABELS[kind];
+    document.getElementById('jcfd_naRejectReason').value = '';
+    document.getElementById('jcfd_naRejectError').classList.add('hidden');
+    document.getElementById('jcfd_naRejectModal').classList.remove('hidden');
+  }
+  window.jcfd_openNaRejectModal = jcfd_openNaRejectModal;
+  function jcfd_closeNaRejectModal(){ document.getElementById('jcfd_naRejectModal').classList.add('hidden'); jcfdNaRejectKind = null; }
+  window.jcfd_closeNaRejectModal = jcfd_closeNaRejectModal;
+  async function jcfd_confirmNaReject(){
+    const kind = jcfdNaRejectKind;
+    if(!kind) return;
+    const errEl = document.getElementById('jcfd_naRejectError');
+    const reason = document.getElementById('jcfd_naRejectReason').value.trim();
+    if(reason.length < 3){ errEl.textContent = 'Please tell the applicant why this document is needed.'; errEl.classList.remove('hidden'); return; }
+    let ok = false;
+    try{ ok = await jcfd_naApply(kind, false, reason.slice(0, 500)); }
+    catch(e){ errEl.textContent = 'Could not save. Nothing was changed; please try again.'; errEl.classList.remove('hidden'); return; }
+    jcfd_closeNaRejectModal();
+    jcfd_showToast(ok ? 'Rejected. The applicant will be asked to upload the document.' : 'This answer has already been reviewed. Refreshing.');
+    jcfd_renderApplicationDetail();
+  }
+  window.jcfd_confirmNaReject = jcfd_confirmNaReject;
 
   async function jcfd_reinstateDoc(kind){
     if(!jcfd_hasPerm('checklist')){ jcfd_showToast("You don't have permission to change document requirements."); return; }
@@ -23067,7 +23189,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     // filenames on file at the moment this JCF filing was first submitted.
     const { jams, jcap, poaEventType } = await jcfd_getLiveJcfDocuments(rec);
     html += jcfd_detailRowDoc('Photo ID', eo.photoIdFileName, eo.photoIdStatus, 'photoId', isManualEntry);
-    html += jcfd_detailRowDoc("Proof of Ownership/Authorization", vi.permissionLetterFileName, vi.permissionLetterStatus, 'permissionLetter', isManualEntry);
+    html += jcfd_ownershipRow(rec, vi, isManualEntry);
     if(poaEventType === 'Dead Yard'){
       html += jcfd_docRow('JAMMS Approval', { tag: { text: 'Not required', cls: 'badge-gray' }, note: 'Not required for Dead Yard events' });
       html += jcfd_docRow('JCAP Approval', { tag: { text: 'Not required', cls: 'badge-gray' }, note: 'Not required for Dead Yard events' });
@@ -23800,9 +23922,9 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     // for that event type (see renderMmJcfDocuments), so this gate must not
     // wait on them either.
     const jamsJcapSatisfied = !rec.poaAppNumber || poaEventType === 'Dead Yard'
-      || ((!!(jams && jams.uploaded) || !!jcfd_waiver(rec, 'jams')) && (!!(jcap && jcap.uploaded) || !!jcfd_waiver(rec, 'jcap')));
+      || ((!!(jams && jams.uploaded) || !!jcfd_waiver(rec, 'jams') || jcfd_naAccepted(jams)) && (!!(jcap && jcap.uploaded) || !!jcfd_waiver(rec, 'jcap') || jcfd_naAccepted(jcap)));
     return {
-      requiredDocsUploaded: !!eo.photoIdFileName && !!vi.permissionLetterFileName && jamsJcapSatisfied,
+      requiredDocsUploaded: !!eo.photoIdFileName && (!!vi.permissionLetterFileName || (vi.permissionLetterNotApplicable === true && vi.permissionLetterStatus === 'Approved')) && jamsJcapSatisfied,
       promoterIdentityVerified: eo.photoIdStatus === 'Approved',
       // Walk-in filings skip the three videos; the officer ticks "Promoter briefed in person" instead.
       promoterBriefedNoiseAct: rec.entrySource === 'manual'
@@ -23841,7 +23963,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     // same reasoning as the Special Event checklist's own jamsJcapSatisfied.
     const { jams, jcap } = await jcfd_getLiveJcfDocuments(rec);
     const jamsJcapSatisfied = !rec.poaAppNumber
-      || ((!!(jams && jams.uploaded) || !!jcfd_waiver(rec, 'jams')) && (!!(jcap && jcap.uploaded) || !!jcfd_waiver(rec, 'jcap')));
+      || ((!!(jams && jams.uploaded) || !!jcfd_waiver(rec, 'jams') || jcfd_naAccepted(jams)) && (!!(jcap && jcap.uploaded) || !!jcfd_waiver(rec, 'jcap') || jcfd_naAccepted(jcap)));
 
     let requiredDocsUploaded = jamsJcapSatisfied;
     if(ci.existingNotices === 'Yes' && ci.noiseNoticeStatus !== 'Approved') requiredDocsUploaded = false;
@@ -38530,6 +38652,9 @@ async function openJcfForm(){
     venueOwnerPhone: r.venue.ownerPhone || '',
     ownershipFileName: r.venue.ownershipFileName || '',
     ownershipFileData,
+    // Proof of Ownership already marked "not applicable" on the POA application (pending or accepted).
+    ownershipNotApplicable: !!(r.documents && r.documents.ownership && typeof r.documents.ownership === 'object'
+      && r.documents.ownership.notApplicable && (r.documents.ownership.status === 'Not Applicable' || r.documents.ownership.status === 'Approved')),
     // JAMMS/JCAP Approval — new "JCF Required Documents" section on the
     // Main Menu's Uploads view (see renderMmJcfDocuments()). Unlike Photo
     // ID/Flier/Ownership above, these live INSIDE currentAppRecord itself
@@ -38969,7 +39094,10 @@ function renderMmNoise(){
         const doc = (currentAppRecord.jcfDocuments && currentAppRecord.jcfDocuments[docName]) || {};
         const statusText = doc.uploaded
           ? ({ 'Submitted': 'Uploaded — pending JCF review', 'Approved': 'Approved by JCF', 'Rejected': 'Rejected by JCF — please re-upload on the Documents tab' }[doc.status] || 'Uploaded')
-          : 'Not yet uploaded — see JCF Required Documents on the Documents tab';
+          : (doc.status === 'Not Applicable' ? 'Marked not applicable — pending JCF review'
+            : (doc.status === 'Approved' && doc.notApplicable) ? 'Not applicable — accepted by JCF'
+            : doc.status === 'Rejected' ? 'Not applicable rejected by JCF — please upload on the Documents tab'
+            : 'Not yet uploaded — see JCF Required Documents on the Documents tab');
         html += mmDetailRow(MM_JCF_OTHER_LICENSE_LABELS[key], statusText);
         return;
       }
@@ -39337,14 +39465,17 @@ function renderMmNoiseDocuments(){
     const officerNote = src[f.note];
     const rawStatus = src[f.status];
     const status = rawStatus || (fileName ? 'Submitted' : 'Not Uploaded');
-    const stateClass = status === 'Approved' ? 'uploaded' : status === 'Rejected' ? 'rejected' : status === 'Submitted' ? 'pending' : '';
+    const isNa = kind === 'permissionLetter' && !fileName && (status === 'Not Applicable' || (status === 'Approved' && vi.permissionLetterNotApplicable));
+    const stateClass = status === 'Approved' ? 'uploaded' : status === 'Rejected' ? 'rejected' : (status === 'Submitted' || status === 'Not Applicable') ? 'pending' : '';
     const icon = status === 'Rejected'
       ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'
-      : fileName
+      : (fileName || isNa)
         ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
         : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M12 4l-4 4M12 4l4 4"/><path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>';
-    const statusText = { 'Not Uploaded': 'Click to upload', 'Submitted': 'Uploaded — pending JCF review (locked)', 'Approved': 'Approved by JCF (locked)', 'Rejected': 'Rejected by JCF — please re-upload' }[status] || status;
-    const canUpload = status === 'Rejected'; // 'Not Uploaded' never happens here — both are hard-required at JCF submission time.
+    const statusText = isNa
+      ? (status === 'Approved' ? 'Not applicable — accepted by JCF' : 'Marked not applicable — pending JCF review (click to upload a document instead)')
+      : { 'Not Uploaded': 'Click to upload', 'Submitted': 'Uploaded — pending JCF review (locked)', 'Approved': 'Approved by JCF (locked)', 'Rejected': 'Rejected by JCF — please re-upload' }[status] || status;
+    const canUpload = status === 'Rejected' || (isNa && status === 'Not Applicable'); // 'Not Uploaded' never happens here — each is either uploaded or marked not applicable at JCF submission time.
 
     return `
       <div class="mm-doc-item">
@@ -39401,6 +39532,7 @@ async function mmNoiseDocFileChosen(kind, label, input){
     jcfApp[section][fileNameKey] = file.name;
     jcfApp[section][statusKey] = 'Submitted';
     jcfApp[section][noteKey] = '';
+    if(kind === 'permissionLetter') jcfApp[section].permissionLetterNotApplicable = false;
     await window.storage.set(`jcfApplication:${jcfApp.jcfAppNumber}`, JSON.stringify(jcfApp), true);
 
     // The actual file blob lives in the companion jcfApplicationFiles record
@@ -40048,14 +40180,18 @@ function renderMmJcfDocuments(){
       `;
     }
 
-    const stateClass = status === 'Approved' ? 'uploaded' : status === 'Rejected' ? 'rejected' : status === 'Submitted' ? 'pending' : '';
+    const isNa = !doc.uploaded && (status === 'Not Applicable' || (status === 'Approved' && doc.notApplicable));
+    const stateClass = status === 'Approved' ? 'uploaded' : status === 'Rejected' ? 'rejected' : (status === 'Submitted' || status === 'Not Applicable') ? 'pending' : '';
     const icon = status === 'Rejected'
       ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'
-      : doc.uploaded
+      : (doc.uploaded || isNa)
         ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
         : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M12 4l-4 4M12 4l4 4"/><path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>';
-    const statusText = { 'Not Uploaded': 'Click to upload', 'Submitted': 'Uploaded — pending JCF review (locked)', 'Approved': 'Approved by JCF (locked)', 'Rejected': 'Rejected by JCF — please re-upload' }[status] || status;
-    const canUpload = status === 'Not Uploaded' || status === 'Rejected';
+    const statusText = isNa
+      ? (status === 'Approved' ? 'Not applicable — accepted by JCF' : 'Marked not applicable — pending JCF review (click to upload a document instead)')
+      : { 'Not Uploaded': 'Click to upload', 'Submitted': 'Uploaded — pending JCF review (locked)', 'Approved': 'Approved by JCF (locked)', 'Rejected': 'Rejected by JCF — please re-upload' }[status] || status;
+    const canUpload = status === 'Not Uploaded' || status === 'Rejected' || (isNa && status === 'Not Applicable');
+    const canMarkNa = status === 'Not Uploaded' || status === 'Rejected';
 
     return `
       <div class="mm-doc-item">
@@ -40065,6 +40201,11 @@ function renderMmJcfDocuments(){
         <div class="mm-doc-label">${poa_escapeHtml(docName)} *</div>
         <div class="mm-doc-status">${poa_escapeHtml(statusText)}</div>
         ${status === 'Rejected' && doc.officerNote ? `<div class="mm-doc-rejection-note">"${poa_escapeHtml(doc.officerNote)}"</div>` : ''}
+        ${canMarkNa ? `
+        <label style="display:flex; align-items:center; gap:6px; margin-top:8px; font-size:13px; color:var(--text-muted); cursor:pointer;">
+          <input type="checkbox" onchange='mmJcfDocNotApplicableToggled(this, ${atdJs(docName)})'>
+          Not applicable to my event
+        </label>` : ''}
         <input type="file" id="mmJcfDocFile${i}" accept="image/*,.pdf" style="display:none;" onchange='mmJcfDocFileChosen(${i}, ${atdJs(docName)}, this)'>
       </div>
     `;
@@ -40128,6 +40269,30 @@ async function mmJcfDocFileChosen(index, docName, input){
   }
 }
 window.mmJcfDocFileChosen = mmJcfDocFileChosen;
+
+// JAMMS / JCAP "Not applicable to my event": recorded on the application as status
+// 'Not Applicable' and sent to the JCF officer, who accepts it (the document is then
+// treated as satisfied) or rejects it (the applicant must upload the document).
+async function mmJcfDocNotApplicableToggled(checkbox, docName){
+  if(!checkbox.checked) return;
+  const confirmed = await window.atdConfirm(`Mark "${docName}" as Not Applicable?\n\nYou're confirming this approval doesn't apply to your event. A JCF officer will review this — if they disagree, you'll be asked to upload the document instead.`);
+  if(!confirmed){ checkbox.checked = false; return; }
+  if(!currentAppRecord.jcfDocuments) currentAppRecord.jcfDocuments = {};
+  currentAppRecord.jcfDocuments[docName] = {
+    uploaded: false, fileName: '', fileData: null,
+    uploadedDate: new Date().toISOString().slice(0,10),
+    status: 'Not Applicable', officerNote: '', notApplicable: true
+  };
+  await mmPersist();
+  renderMmJcfDocuments();
+  poa_showToast(`${docName} marked Not Applicable — pending JCF review.`);
+  if(window.atdFindJcfBranchForMuniId && window.atdNotify){
+    window.atdFindJcfBranchForMuniId(currentAppRecord.muniId).then(branch => {
+      if(branch) window.atdNotify(branch.id, 'checklist', 'document_reuploaded', `${docName} was marked not applicable for ${currentAppRecord.appNumber} and needs your review.`, currentAppRecord.appNumber);
+    });
+  }
+}
+window.mmJcfDocNotApplicableToggled = mmJcfDocNotApplicableToggled;
 
 function poa_readFileAsDataUrl(file){
   // Delegates to the shared resizer (see the <body>-top shim) so a large
@@ -57843,6 +58008,12 @@ function prefillFromPoa(){
     permissionLetterBoxEl.style.cursor = 'default';
   }
 
+  // The same document marked "not applicable" on the POA application: carry that answer over
+  // (the JCF officer still reviews it here).
+  if(!poaData.ownershipFileData && poaData.ownershipNotApplicable){
+    jcf_applyPermissionLetterNa(true);
+  }
+
   // JAMMS/JCAP Approval: carried over if already uploaded from the Main
   // Menu — stash it and render the upload box as already-uploaded/locked
   // (see renderJamsPreview/renderJcapPreview) instead of asking again. If
@@ -58000,6 +58171,8 @@ function jcf_resetWizard(){
   photoIdFileName = ''; photoIdFileData = null;
   flyerFileName = ''; flyerFileData = null;
   permissionLetterFileName = ''; permissionLetterFileData = null;
+  permissionLetterNotApplicable = false;
+  { const na = document.getElementById('permissionLetterNa'); if(na) na.checked = false; const nb = document.getElementById('permissionLetterBox'); if(nb){ nb.style.opacity = ''; nb.style.pointerEvents = ''; } }
   spiritLicenseFileName = ''; spiritLicenseFileData = null;
   jamsFileName = ''; jamsFileData = null;
   jcapFileName = ''; jcapFileData = null;
@@ -58243,7 +58416,7 @@ function jcf_fieldHasValue(f){
   if(f.kind === 'file'){
     if(f.key === 'photoIdFile') return !!photoIdFileData;
     if(f.key === 'flyerFile') return !!flyerFileData;
-    if(f.key === 'permissionLetterFile') return !!permissionLetterFileData;
+    if(f.key === 'permissionLetterFile') return !!permissionLetterFileData || permissionLetterNotApplicable;
     return false;
   }
   if(f.kind === 'radio') return !!document.querySelector(`input[name="${f.name}"]:checked`);
@@ -58327,8 +58500,8 @@ async function continueFromStep2(){
   // hard-required here unconditionally, same as Photo ID/Event flyer on
   // Step 1, rather than only when an admin has marked it required in
   // JCF_FIELD_CHECKS below.
-  if(!permissionLetterFileData){
-    jcf_showToast('Please upload Proof of Ownership/Authorization before continuing.');
+  if(!permissionLetterFileData && !permissionLetterNotApplicable){
+    jcf_showToast('Please upload Proof of Ownership/Authorization (or tick Not applicable) before continuing.');
     return;
   }
   if(radioVal('spiritLicense') === 'Yes' && !spiritLicenseFileData){
@@ -58688,6 +58861,27 @@ function renderFlyerPreview(){
 // ==================== Venue owner's letter of permission ====================
 let permissionLetterFileName = '';
 let permissionLetterFileData = null;
+// The applicant says Proof of Ownership/Authorization does not apply to this event.
+// Goes to the JCF officer to accept or reject; never silently satisfies the requirement.
+let permissionLetterNotApplicable = false;
+function jcf_applyPermissionLetterNa(on){
+  permissionLetterNotApplicable = !!on;
+  const cb = document.getElementById('permissionLetterNa'); if(cb) cb.checked = !!on;
+  const box = document.getElementById('permissionLetterBox');
+  if(box){ box.style.opacity = on ? '0.45' : ''; box.style.pointerEvents = on ? 'none' : ''; }
+  if(on){
+    permissionLetterFileData = null; permissionLetterFileName = '';
+    renderPermissionLetterPreview();
+  }
+}
+async function permissionLetterNaChanged(cb){
+  if(cb.checked && permissionLetterFileData){
+    const ok = await window.atdConfirm('You have already chosen a file for Proof of Ownership/Authorization. Marking this not applicable will remove it. Continue?');
+    if(!ok){ cb.checked = false; return; }
+  }
+  jcf_applyPermissionLetterNa(cb.checked);
+}
+window.permissionLetterNaChanged = permissionLetterNaChanged;
 async function permissionLetterFileChosen(input){
   const file = input.files && input.files[0];
   if(!file) return;
@@ -58700,6 +58894,7 @@ async function permissionLetterFileChosen(input){
   }
   permissionLetterFileName = file.name;
   permissionLetterFileData = fileData;
+  jcf_applyPermissionLetterNa(false);
   renderPermissionLetterPreview();
 }
 function renderPermissionLetterPreview(){
@@ -59157,7 +59352,9 @@ function jcf_goReview(){
   document.getElementById('jcf_revUploads').innerHTML =
     jcf_uploadRowHtml('Photo ID', 'photoId', !!photoIdFileData) +
     jcf_uploadRowHtml('Event Flyer', 'flyer', !!flyerFileData) +
-    jcf_uploadRowHtml('Proof of Ownership/Authorization', 'permissionLetter', !!permissionLetterFileData) +
+    (permissionLetterNotApplicable && !permissionLetterFileData
+      ? `<div class="review-row"><div class="rr-label">Proof of Ownership/Authorization</div><div class="rr-value">Marked not applicable (pending officer review)</div></div>`
+      : jcf_uploadRowHtml('Proof of Ownership/Authorization', 'permissionLetter', !!permissionLetterFileData)) +
     (radioVal('spiritLicense') === 'Yes' ? jcf_uploadRowHtml('Spirit licence evidence', 'spiritLicense', !!spiritLicenseFileData) : '');
 
   window.scrollTo({top:0, behavior:'smooth'});
@@ -59216,8 +59413,8 @@ async function submitJcfApp(){
   // Safety-net re-check for the same reasons as photoId/flyer above — see
   // continueFromStep2's own comment for why JAMMS/JCAP only gate a filing
   // that actually has a linked POA application to have carried them from.
-  if(!permissionLetterFileData){
-    errorBox.textContent = 'Please upload Proof of Ownership/Authorization before submitting.';
+  if(!permissionLetterFileData && !permissionLetterNotApplicable){
+    errorBox.textContent = 'Please upload Proof of Ownership/Authorization (or tick Not applicable) before submitting.';
     errorBox.classList.remove('hidden');
     return;
   }
@@ -59394,7 +59591,8 @@ async function submitJcfApp(){
       // Officer document review status — see the matching photoIdStatus
       // note above; permissionLetterFileData is likewise hard-required
       // above, so this always starts at 'Submitted' too.
-      permissionLetterStatus: 'Submitted', permissionLetterOfficerNote: '',
+      permissionLetterStatus: (permissionLetterNotApplicable && !permissionLetterFileData) ? 'Not Applicable' : 'Submitted', permissionLetterOfficerNote: '',
+      permissionLetterNotApplicable: !!(permissionLetterNotApplicable && !permissionLetterFileData),
       // Evidence of the spirit licence — only present when the answer above is
       // Yes. The file itself is stored under jcfApplicationFiles (below).
       spiritLicenseFileName: spiritLicenseEvidenceData ? spiritLicenseFileName : '',
