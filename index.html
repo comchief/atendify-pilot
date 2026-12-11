@@ -63928,6 +63928,17 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     if(am.licenseType === 'Annual') return '';
     return (window.atdEventLastDate && window.atdEventLastDate(am)) || am.eventDate || '';
   }
+  // Submission details shown on the detail page; any embedded file data is left out.
+  function trimRaw(o){
+    if(!o || typeof o !== 'object') return o || {};
+    const out = Array.isArray(o) ? [] : {};
+    Object.keys(o).forEach(k => {
+      const v = o[k];
+      if(typeof v === 'string' && v.length > 5000) return;
+      out[k] = (v && typeof v === 'object') ? trimRaw(v) : v;
+    });
+    return out;
+  }
   function summarize(rec){
     const am = rec.amusement || {}; const ap = rec.applicant || {}; const v = rec.venue || {};
     const isAnnual = am.licenseType === 'Annual';
@@ -63947,6 +63958,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       healthDoc: (rec.regulatoryDocuments || {})[HLTH_DOC] || (rec.regulatoryDocuments || {})[HLTH_DOC_LEGACY] || null,
       trn: String(ap.trn || '').replace(/\D/g, ''),
       directors: (rec.directors || ap.directors || []).filter(d => d && (d.trn || d.name)).map(d => ({ name: d.name || '', title: d.title || '', trn: String(d.trn || '').replace(/\D/g, '') })),
+      raw: { applicant: trimRaw(rec.applicant), amusement: trimRaw(rec.amusement), venue: trimRaw(rec.venue) },
       src: { submittedDate: rec.submittedDate || '', paymentVerifiedAt: rec.paymentVerifiedAt || '', venueApprovedAt: rec.venueApprovedAt || '',
         recommendationMadeAt: rec.recommendationMadeAt || '', recommendation: rec.recommendation || '', recommendedBy: rec.recommendedBy || '',
         decidedAt: rec.decidedAt || '', status: rec.status || 'Submitted', finalDecision: rec.finalDecision || '' }
@@ -64962,6 +64974,58 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     return h + '</div>';
   }
 
+  // Applicant, amusement and venue information cards (same fields the Municipal officer sees).
+  function submissionCardsHtml(a){
+    const r = a.raw || {}; const ap = r.applicant || {}; const am = r.amusement || {}; const v = r.venue || {};
+    const row = (label, val) => detailRow(label, (val === undefined || val === null || val === '') ? '' : esc(val));
+    const isCompany = ap.type === 'Company';
+    const isAnnual = am.licenseType === 'Annual';
+    let h = `<div class="panel"><div class="detail-section-title">Applicant Information</div>`;
+    h += row('Account type', ap.type);
+    h += row(isCompany ? 'Company name' : 'Full name', ap.name);
+    h += row('Phone number', ap.phone);
+    h += row('Home', ap.home);
+    h += row('Email', ap.email);
+    h += row('TRN', ap.trn ? fmtTrn(ap.trn) : '');
+    if(!isCompany){ h += row('Age', ap.age); h += row('Gender', ap.gender); }
+    h += row('Address', [ap.addr1, ap.addr2, ap.district, ap.parish].filter(Boolean).join(', '));
+    if(isCompany){
+      if(ap.directors && ap.directors.length) ap.directors.forEach(d => { h += row('Director', [d.name, d.title, d.phone, d.trn ? 'TRN ' + d.trn : ''].filter(Boolean).join(' \u00b7 ')); });
+      else h += row('Company directors', 'None on file');
+    }
+    h += `</div>`;
+
+    h += `<div class="panel"><div class="detail-section-title">Amusement Information</div>`;
+    h += row('Application date', am.applicationDate);
+    h += row('License type', am.licenseType);
+    if(isAnnual){
+      h += row('Type of business', am.businessType);
+    } else {
+      h += row('Event name', am.eventName);
+      if(am.multiDay && window.atdEventDays){
+        h += row('Event dates', window.atdEventDateSummary ? window.atdEventDateSummary(am) : '');
+        window.atdEventDays(am).forEach((d, i) => { h += row('Day ' + (i + 1), window.atdEventDayLine ? window.atdEventDayLine(d) : (d.date || '')); });
+      } else {
+        h += row('Event date', am.eventDate);
+      }
+      h += row('Type of event', am.eventType);
+      h += row(am.multiDay ? 'Expected patrons (all days)' : 'Expected patrons', am.patrons);
+    }
+    h += `</div>`;
+
+    h += `<div class="panel"><div class="detail-section-title">Venue Information</div>`;
+    h += row(isAnnual ? 'Business name' : 'Venue name', v.name);
+    h += row('Address', [v.addr1, v.addr2, v.district].filter(Boolean).join(', '));
+    const showGrounds = !isAnnual || v.useOfVenue === 'Grounds Only' || v.useOfVenue === 'Grounds and Building';
+    const showBuilding = isAnnual && (v.useOfVenue === 'Building Only' || v.useOfVenue === 'Grounds and Building');
+    if(showGrounds){ h += row(isAnnual ? 'Venue capacity' : 'Max capacity', v.maxCap); h += row('Max parking capacity', v.maxParking); }
+    if(showBuilding){ h += row('Total building capacity', v.totalBuildingCap); h += row('Number of buildings', v.numBuildings); }
+    h += row(isAnnual ? 'Registration of use' : 'Use of venue', v.useOfVenue);
+    (v.additionalParking || []).forEach(pk => { h += row('Additional parking \u2014 ' + (pk.name || ''), 'Capacity: ' + (pk.capacity || '')); });
+    h += `</div>`;
+    return h;
+  }
+
   function renderDetail(){
     const a = hlthApps.find(x => x.appNumber === hlthActiveAppNumber);
     const box = $('hlth_detailBody'); if(!box) return;
@@ -64975,17 +65039,10 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
           <div class="panel">
             <div class="panel-head"><h2>${esc(a.appNumber)}</h2><div>${stateBadge(a)}${mon.required && monitoringApplies(a) ? ' <span class="badge badge-red">Enhanced monitoring</span>' : ''}${a.status === 'Expired' ? ' <span class="badge badge-amber">Expired</span>' : ''}</div></div>
             ${slaHits.length ? `<div class="status-banner bad"><span>SLA missed: ${slaHits.map(b => esc(b.stage) + ' (' + esc(fmtOver(b.over)) + ' overdue)').join('; ')}.</span></div>` : ''}
-            ${detailRow('Applicant', esc(a.applicant))}
-            ${detailRow('Phone', esc(a.phone))}
-            ${detailRow('Email', esc(a.email))}
-            ${detailRow(a.isAnnual ? 'Business type' : 'Event', esc(a.title))}
-            ${a.isAnnual ? '' : detailRow('Event type', esc(a.eventType))}
-            ${detailRow(a.isAnnual ? 'Application date' : 'Event date', dateLabel(a))}
-            ${a.isAnnual ? '' : detailRow('Expected patrons', esc(a.patrons))}
-            ${detailRow('Venue', esc(a.venue))}
             ${detailRow('Municipal application status', esc(a.status))}
-            ${detailRow('Ministry of Health Approval', s === 'passed' ? 'Approved — inspection passed' : s === 'failed' ? 'Not approved — inspection failed' : (hd ? esc(hd.status || 'Not Uploaded') : '—'))}
+            ${detailRow('Ministry of Health Approval', s === 'passed' ? 'Approved \u2014 inspection passed' : s === 'failed' ? 'Not approved \u2014 inspection failed' : (hd ? esc(hd.status || 'Not Uploaded') : '\u2014'))}
           </div>
+          ${submissionCardsHtml(a)}
         </div>
         <div id="hlth_officialUseColumn">
           <div class="panel">
