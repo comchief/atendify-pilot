@@ -16656,6 +16656,15 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             <button class="btn btn-sm" onclick="hlth_loadApplications(true)">&#8635; Refresh</button>
           </div>
           <p id="hlth_appsSub" style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 14px;">Every application received by the linked municipal corporation that lists Ministry of Health Approval among its required documents.</p>
+          <details style="margin:0 0 14px; border:1px solid var(--border); border-radius:10px; padding:10px 14px;">
+            <summary style="cursor:pointer; font-size:13.5px; font-weight:700;">Rules of referral</summary>
+            <ol style="margin:10px 0 2px; padding-left:20px; font-size:13.5px; line-height:1.6; color:var(--text-muted);">
+              <li>The application belongs to the Municipal Corporation this department is linked to.</li>
+              <li>Ministry of Health Approval is one of its required documents.</li>
+              <li>The Municipal Corporation has verified the municipal fee payment. Until then the application does not appear here.</li>
+              <li>Once referred, an application stays on the list through its inspection, including when it is later rejected, withdrawn or expired (it is then closed and needs no further inspection).</li>
+            </ol>
+          </details>
           <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
             <input type="search" id="hlth_appsSearch" placeholder="Search by number, applicant or event" style="flex:1; min-width:220px; padding:10px 12px; border:1px solid var(--border); border-radius:8px; font:inherit; background:var(--panel, #fff); color:var(--text);" oninput="hlth_renderApplications()">
             <select id="hlth_appsFilter" onchange="hlth_renderApplications()" style="min-width:190px;">
@@ -63956,6 +63965,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       status: expired ? 'Expired' : status, closed: expired || ['Rejected','Withdrawn','Expired'].indexOf(status) !== -1,
       walkIn: rec.entrySource === 'manual',
       healthDoc: (rec.regulatoryDocuments || {})[HLTH_DOC] || (rec.regulatoryDocuments || {})[HLTH_DOC_LEGACY] || null,
+      paymentVerified: rec.paymentVerified === true,
       trn: String(ap.trn || '').replace(/\D/g, ''),
       directors: (rec.directors || ap.directors || []).filter(d => d && (d.trn || d.name)).map(d => ({ name: d.name || '', title: d.title || '', trn: String(d.trn || '').replace(/\D/g, '') })),
       raw: { applicant: trimRaw(rec.applicant), amusement: trimRaw(rec.amusement), venue: trimRaw(rec.venue) },
@@ -63978,7 +63988,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
           const rec = JSON.parse(r.value);
           if(muniId == null || String(rec.muniId) !== String(muniId)) continue;
           if(!isHealthRequired(rec)) continue;
-          out.push(summarize(rec));
+          out.push(summarize(rec));   // the referral rules (payment) are applied below, once inspections are loaded
         }catch(e){}
       }
     }catch(e){ toast('Could not load applications right now.'); }
@@ -63994,8 +64004,17 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
         }catch(e){}
       }
     }catch(e){}
-    out.sort((a,b) => String(b.appNumber).localeCompare(String(a.appNumber), undefined, { numeric: true }));
-    hlthApps = out; hlthInspections = insp;
+    // Rules of referral: an application reaches the Health Department only once the Municipal Corporation has
+    // verified its municipal fee payment. One that is already assigned or inspected stays, so work in progress
+    // is never lost if a payment verification is later undone; it is marked instead.
+    const referred = out.filter(a => {
+      if(a.paymentVerified) return true;
+      const i = insp[a.appNumber];
+      a.paymentReversed = !!(i && (i.assignedToId || i.status === 'Passed' || i.status === 'Failed'));
+      return a.paymentReversed;
+    });
+    referred.sort((a,b) => String(b.appNumber).localeCompare(String(a.appNumber), undefined, { numeric: true }));
+    hlthApps = referred; hlthInspections = insp;
     await loadSettings();
     await loadWatch();
     hlthLoadedOnce = true;
@@ -64026,7 +64045,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   function appRow(a, withVenue){
     const i = hlthInspections[a.appNumber];
     return `<tr>
-      <td><strong>${esc(a.appNumber)}</strong>${a.walkIn ? ' <span class="badge badge-gray">Walk-in</span>' : ''}${a.status === 'Expired' ? ' <span class="badge badge-amber">Expired</span>' : ''}${monitoringApplies(a) && monitoringOf(a).required ? ' <span class="badge badge-red" title="Enhanced Health Monitoring">Monitoring</span>' : ''}</td>
+      <td><strong>${esc(a.appNumber)}</strong>${a.walkIn ? ' <span class="badge badge-gray">Walk-in</span>' : ''}${a.paymentReversed ? ' <span class="badge badge-amber" title="The municipal fee payment is no longer verified">Payment not verified</span>' : ''}${a.status === 'Expired' ? ' <span class="badge badge-amber">Expired</span>' : ''}${monitoringApplies(a) && monitoringOf(a).required ? ' <span class="badge badge-red" title="Enhanced Health Monitoring">Monitoring</span>' : ''}</td>
       <td>${esc(a.applicant)}</td>
       <td>${esc(a.title)}${a.isAnnual ? '<div class="cell-sub">Annual licence</div>' : (a.eventType && a.title !== a.eventType ? `<div class="cell-sub">${esc(a.eventType)}</div>` : '')}</td>
       <td>${dateLabel(a)}</td>
@@ -64044,7 +64063,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     $('hlth_appsTitle').textContent = isInspector() ? 'My assignments' : 'Applications requiring a health inspection';
     $('hlth_appsSub').textContent = isInspector()
       ? 'Applications your supervisor has assigned to you for inspection.'
-      : `Every application received by ${jurisdictionMuni() ? jurisdictionMuni().name : 'the linked municipal corporation'} that lists Ministry of Health Approval among its required documents.`;
+      : `Applications referred by ${jurisdictionMuni() ? jurisdictionMuni().name : 'the linked municipal corporation'}: those that list Ministry of Health Approval among their required documents and whose municipal fee payment has been verified.`;
     const rows = visibleApps().filter(a => {
       if(f === 'monitor'){ if(!(monitoringApplies(a) && monitoringOf(a).required)) return false; }
       else if(f === 'sla'){ if(!slaBreachesFor(a, Date.now()).length) return false; }
@@ -65038,8 +65057,10 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
         <div id="hlth_submissionColumn">
           <div class="panel">
             <div class="panel-head"><h2>${esc(a.appNumber)}</h2><div>${stateBadge(a)}${mon.required && monitoringApplies(a) ? ' <span class="badge badge-red">Enhanced monitoring</span>' : ''}${a.status === 'Expired' ? ' <span class="badge badge-amber">Expired</span>' : ''}</div></div>
+            ${a.paymentReversed ? `<div class="status-banner warn"><span>The municipal fee payment for this application is no longer verified. It stays here because work has already started; confirm with the Municipal Corporation before going further.</span></div>` : ''}
             ${slaHits.length ? `<div class="status-banner bad"><span>SLA missed: ${slaHits.map(b => esc(b.stage) + ' (' + esc(fmtOver(b.over)) + ' overdue)').join('; ')}.</span></div>` : ''}
             ${detailRow('Municipal application status', esc(a.status))}
+            ${detailRow('Municipal fee payment', a.paymentVerified ? 'Verified' : 'Not verified')}
             ${detailRow('Ministry of Health Approval', s === 'passed' ? 'Approved \u2014 inspection passed' : s === 'failed' ? 'Not approved \u2014 inspection failed' : (hd ? esc(hd.status || 'Not Uploaded') : '\u2014'))}
           </div>
           ${submissionCardsHtml(a)}
