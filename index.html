@@ -3490,6 +3490,24 @@
   }
 
 </style>
+<style id="hlth-roles-style">
+.hlth-tabs{display:flex;gap:6px;margin:0 0 14px;flex-wrap:wrap}
+.hlth-tab{border:1px solid var(--border);background:var(--surface,#fff);color:var(--text-muted);font:inherit;font-size:14px;font-weight:600;padding:8px 16px;border-radius:999px;cursor:pointer}
+.hlth-tab.active{background:var(--primary,#4338ca);border-color:var(--primary,#4338ca);color:#fff}
+#hlth_usersBody td.row-actions{display:table-cell;text-align:right;white-space:nowrap}
+#hlth_usersBody td.row-actions .btn{margin-left:6px}
+.hlth-perm-table th.pc,.hlth-perm-table td.pc{text-align:center;width:104px}
+.hlth-perm-table tr.pg td{background:var(--bg,#f5f6fa);font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted);padding:8px 12px}
+.hlth-perm-table td.pl strong{display:block;font-size:14px}
+.hlth-perm-table td.pl span{display:block;font-size:12.5px;color:var(--text-muted);text-transform:none;font-weight:400;margin-top:2px;max-width:520px}
+.hlth-perm-table input[type=checkbox]{width:18px;height:18px;cursor:pointer}
+.hlth-perm-table input[type=checkbox]:disabled{cursor:not-allowed;opacity:.55}
+#shell-hlth .nav-subgroup{margin:2px 0 6px 22px;padding-left:6px;border-left:1px solid var(--border)}
+#shell-hlth .nav-subgroup .nav-item{font-size:13.5px;padding-top:8px;padding-bottom:8px}
+#shell-hlth .nav-subgroup .nav-item svg{width:16px;height:16px}
+#shell-hlth .nav-count{margin-left:auto;font-size:11.5px;font-weight:700;min-width:20px;text-align:center;padding:1px 7px;border-radius:999px;background:var(--bg,#eef0f6);color:var(--text-muted)}
+#shell-hlth .nav-item.active .nav-count{background:#fff;color:var(--primary,#4338ca)}
+</style>
 </head>
 <body>
 <script>
@@ -16579,6 +16597,16 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
         <span id="hlth_navAppsLabel">Applications</span>
       </div>
+      <div class="nav-subgroup" id="hlth_navAppsSub">
+        <div class="nav-item" data-page="approved" id="hlth_navApproved" onclick="hlth_goPage('approved')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          <span>Approved</span><span class="nav-count" id="hlth_cntApproved"></span>
+        </div>
+        <div class="nav-item" data-page="rejected" id="hlth_navRejected" onclick="hlth_goPage('rejected')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+          <span>Rejected</span><span class="nav-count" id="hlth_cntRejected"></span>
+        </div>
+      </div>
 
       <div class="nav-item" data-page="watchlist" id="hlth_navWatch" onclick="hlth_goPage('watchlist')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
@@ -16587,6 +16615,10 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       <div class="nav-item" data-page="sla" id="hlth_navSla" onclick="hlth_goPage('sla')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         SLA breaches
+      </div>
+      <div class="nav-item hidden" data-page="reports" id="hlth_navReports" onclick="hlth_goPage('reports')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        Reports
       </div>
 
       <div class="nav-section-label">Settings</div>
@@ -16600,7 +16632,11 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       </div>
       <div class="nav-item hidden" data-page="users" id="hlth_navUsers" onclick="hlth_goPage('users')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
-        Staff
+        Users &amp; Roles
+      </div>
+      <div class="nav-item hidden" data-page="archive" id="hlth_navArchive" onclick="hlth_goPage('archive')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
+        Archive
       </div>
       </div>
 
@@ -16622,6 +16658,21 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       <div class="topbar">
         <h1 id="hlth_topbarTitle">Dashboard</h1>
         <div class="topbar-right">
+          <div class="notif-bell-wrap" id="hlth_notifBellWrap">
+            <span class="notif-bell" id="hlth_notifBellIcon" onclick="hlth_toggleNotifPanel(event)" title="Notifications">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
+              <span class="notif-badge hidden" id="hlth_notifBadge">0</span>
+            </span>
+            <div class="notif-panel hidden" id="hlth_notifPanel">
+              <div class="notif-panel-head">
+                <span>Notifications</span>
+                <button class="btn btn-sm" onclick="hlth_markAllNotificationsRead()">Mark all read</button>
+              </div>
+              <div class="notif-panel-body" id="hlth_notifPanelBody">
+                <div class="notif-empty">No notifications yet.</div>
+              </div>
+            </div>
+          </div>
           <span class="theme-toggle" id="hlth_themeToggle" title="Toggle dark mode">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
           </span>
@@ -16654,23 +16705,12 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             <button class="btn btn-sm" onclick="hlth_loadApplications(true)">&#8635; Refresh</button>
           </div>
           <p id="hlth_appsSub" style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 14px;">Every application received by the linked municipal corporation that lists Ministry of Health Approval among its required documents.</p>
-          <details style="margin:0 0 14px; border:1px solid var(--border); border-radius:10px; padding:10px 14px;">
-            <summary style="cursor:pointer; font-size:13.5px; font-weight:700;">Rules of referral</summary>
-            <ol style="margin:10px 0 2px; padding-left:20px; font-size:13.5px; line-height:1.6; color:var(--text-muted);">
-              <li>The application belongs to the Municipal Corporation this department is linked to.</li>
-              <li>Ministry of Health Approval is one of its required documents.</li>
-              <li>The Municipal Corporation has verified the municipal fee payment. Until then the application does not appear here.</li>
-              <li>Once referred, an application stays on the list through its inspection, including when it is later rejected, withdrawn or expired (it is then closed and needs no further inspection).</li>
-            </ol>
-          </details>
           <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
             <input type="search" id="hlth_appsSearch" placeholder="Search by number, applicant or event" style="flex:1; min-width:220px; padding:10px 12px; border:1px solid var(--border); border-radius:8px; font:inherit; background:var(--panel, #fff); color:var(--text);" oninput="hlth_renderApplications()">
             <select id="hlth_appsFilter" onchange="hlth_renderApplications()" style="min-width:190px;">
               <option value="all">All inspections</option>
               <option value="unassigned">Awaiting assignment</option>
               <option value="assigned">Assigned</option>
-              <option value="passed">Passed</option>
-              <option value="failed">Failed</option>
               <option value="monitor">Enhanced monitoring</option>
               <option value="sla">SLA missed</option>
             </select>
@@ -16686,7 +16726,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
       <!-- ===== APPLICATION DETAIL ===== -->
       <div class="page hidden" id="hlth_page-appdetail">
-        <div style="margin-bottom:14px;"><button class="btn btn-sm" onclick="hlth_goPage('applications')">&larr; Back to applications</button></div>
+        <div style="margin-bottom:14px;"><button class="btn btn-sm" onclick="hlth_backToList()">&larr; Back to applications</button></div>
         <div id="hlth_detailBody"></div>
       </div>
 
@@ -16765,18 +16805,94 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
       <!-- ===== STAFF ===== -->
       <div class="page hidden" id="hlth_page-users">
-        <div class="panel">
+        <div class="hlth-tabs" id="hlth_userTabs" role="tablist">
+          <button type="button" class="hlth-tab active" id="hlth_tabUsers" onclick="hlth_usersTab('users')">Users</button>
+          <button type="button" class="hlth-tab" id="hlth_tabRoles" onclick="hlth_usersTab('roles')">Roles &amp; permissions</button>
+        </div>
+        <div class="panel" id="hlth_usersPane">
           <div class="panel-head">
-            <h2>Staff accounts</h2>
-            <button class="btn btn-primary" onclick="hlth_openUserModal()">+ Add staff</button>
+            <h2>Users</h2>
+            <button class="btn btn-primary" id="hlth_addUserBtn" onclick="hlth_openUserModal()">+ Add user</button>
           </div>
-          <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 14px;">Supervisors assign applications to inspectors and review results. Inspectors only see the applications assigned to them.</p>
+          <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 14px;">Everyone with a login to your department. What each person can do depends on their role; see Roles &amp; permissions.</p>
           <div style="overflow-x:auto;">
             <table>
               <thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Assigned</th><th></th></tr></thead>
               <tbody id="hlth_usersBody"></tbody>
             </table>
           </div>
+        </div>
+        <div class="panel hidden" id="hlth_rolesPane">
+          <div class="panel-head">
+            <h2>Roles &amp; permissions</h2>
+            <div class="btn-row" style="gap:10px;">
+              <button class="btn" onclick="hlth_resetPerms()">Reset to defaults</button>
+              <button class="btn btn-primary" id="hlth_permSaveBtn" onclick="hlth_savePerms()">Save permissions</button>
+            </div>
+          </div>
+          <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 6px;">Choose what Supervisors and Inspectors can do in your department. The Director always has every permission. Changes reach people the next time they open a page or sign in.</p>
+          <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 14px;" id="hlth_permMeta"></p>
+          <div class="status-banner bad hidden" id="hlth_permError" style="margin-bottom:12px;"><span></span></div>
+          <div style="overflow-x:auto;">
+            <table class="hlth-perm-table">
+              <thead><tr><th>Permission</th><th class="pc">Director</th><th class="pc">Supervisor</th><th class="pc">Inspector</th></tr></thead>
+              <tbody id="hlth_permBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== REPORTS ===== -->
+      <div class="page hidden" id="hlth_page-reports">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Reports</h2>
+            <div class="btn-row" style="gap:10px;">
+              <button class="btn" id="hlth_repExportBtn" onclick="hlth_exportReport()">Export CSV</button>
+            </div>
+          </div>
+          <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 14px;" id="hlth_repSub">Generated from the applications referred to your department, by the date each was submitted.</p>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
+            <div class="field-group" style="margin:0; min-width:190px;">
+              <label for="hlth_repPeriod">Period</label>
+              <select id="hlth_repPeriod" onchange="hlth_repPeriodChanged()">
+                <option value="all">All time</option>
+                <option value="year">This year</option>
+                <option value="90">Last 90 days</option>
+                <option value="30">Last 30 days</option>
+                <option value="custom">Custom range</option>
+              </select>
+            </div>
+            <div class="field-group hidden" id="hlth_repFromWrap" style="margin:0;"><label for="hlth_repFrom">From</label><input type="date" id="hlth_repFrom" onchange="hlth_renderReports()"></div>
+            <div class="field-group hidden" id="hlth_repToWrap" style="margin:0;"><label for="hlth_repTo">To</label><input type="date" id="hlth_repTo" onchange="hlth_renderReports()"></div>
+          </div>
+        </div>
+        <div class="stat-grid" id="hlth_repCards"></div>
+        <div class="panel"><div class="panel-head"><h2>Inspection outcome</h2></div><div id="hlth_repOutcome"></div></div>
+        <div class="panel"><div class="panel-head"><h2>Applications by event type</h2></div><div id="hlth_repType"></div></div>
+        <div class="panel"><div class="panel-head"><h2>Applications by month submitted</h2></div><div id="hlth_repMonth"></div></div>
+        <div class="panel"><div class="panel-head"><h2>Inspector workload</h2></div>
+          <div style="overflow-x:auto;"><table>
+            <thead><tr><th>Inspector</th><th>Open</th><th>Passed</th><th>Failed</th><th>Avg days to inspect</th></tr></thead>
+            <tbody id="hlth_repInspBody"></tbody></table></div></div>
+        <div class="panel"><div class="panel-head"><h2>Enhanced Health Monitoring</h2></div><div id="hlth_repMon"></div></div>
+        <div class="panel"><div class="panel-head"><h2>Applications in this report</h2></div>
+          <div style="overflow-x:auto;"><table>
+            <thead><tr><th>Application</th><th>Applicant</th><th>Event</th><th>Event date</th><th>Inspector</th><th>Outcome</th><th>Monitoring</th></tr></thead>
+            <tbody id="hlth_repRows"></tbody></table></div></div>
+      </div>
+
+      <!-- ===== ARCHIVE ===== -->
+      <div class="page hidden" id="hlth_page-archive">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Licensing Year Archive</h2>
+            <button class="btn btn-primary btn-sm" onclick="hlth_archiveYear()">Archive current year &amp; start new year</button>
+          </div>
+          <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 18px;">When a new licensing year begins, archive every application referred to your department as a permanent, dated snapshot, with where each inspection stood. Archiving doesn't delete or hide anything from your Applications lists. It keeps a copy of exactly where things stood for that year.</p>
+          <div style="overflow-x:auto;"><table>
+            <thead><tr><th>Licensing Year</th><th>Archived On</th><th>Applications</th><th></th></tr></thead>
+            <tbody id="hlth_archiveBody"></tbody></table></div>
         </div>
       </div>
 
@@ -16826,9 +16942,26 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   </div>
 
   <!-- Add / edit staff -->
+  <div class="modal-overlay hidden" id="hlth_archiveModal">
+    <div class="modal-box modal-wide">
+      <h3 id="hlth_archiveTitle">Archived applications</h3>
+      <p class="modal-sub" id="hlth_archiveSub"></p>
+      <div style="overflow-x:auto; max-height:420px; overflow-y:auto;">
+        <table>
+          <thead><tr><th>Application #</th><th>Applicant</th><th>Event</th><th>Submitted</th><th>Inspector</th><th>Inspection</th></tr></thead>
+          <tbody id="hlth_archiveRows"></tbody>
+        </table>
+      </div>
+      <div class="modal-actions">
+        <button class="btn hidden" id="hlth_archiveExportBtn" onclick="hlth_exportArchive()">Export CSV</button>
+        <button class="btn" onclick="hlth_closeArchive()">Close</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-overlay hidden" id="hlth_userModal">
     <div class="modal-box">
-      <h3 id="hlth_userModalTitle">Add staff account</h3>
+      <h3 id="hlth_userModalTitle">Add user</h3>
       <p class="modal-sub" id="hlth_userModalSub">Create a login for a Supervisor or Inspector in your department.</p>
       <div class="field-group">
         <label for="hlth_userName">Full name</label>
@@ -16848,7 +16981,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       </div>
       <div class="modal-actions">
         <button class="btn" onclick="hlth_closeUserModal()">Cancel</button>
-        <button class="btn btn-primary" id="hlth_userSaveBtn" onclick="hlth_saveUser()">Create account</button>
+        <button class="btn btn-primary" id="hlth_userSaveBtn" onclick="hlth_saveUser()">Create user</button>
       </div>
     </div>
   </div>
@@ -49143,7 +49276,7 @@ function muni_buildApplicationTimeline(a){
 
   // ---- Health Department inspection and monitoring, if any ----
   const hInfo = (window.muniHealthInfo || {})[a.appNumber];
-  if(hInfo) (hInfo.history || []).filter(h => ['assigned', 'unassigned', 'recorded', 'monitoring'].indexOf(h.action) !== -1).forEach(h =>
+  if(hInfo) (hInfo.history || []).filter(h => ['assigned', 'unassigned', 'recorded', 'recalled', 'monitoring'].indexOf(h.action) !== -1).forEach(h =>
     add(h.at, 'Health Department' + (h.role ? ' (' + muni_escapeHtml(h.role) + ')' : ''), `${muni_escapeHtml(h.detail || h.action || '')}${h.by ? ' \u2014 ' + muni_escapeHtml(h.by) : ''}`));
 
   entries.sort((x, y) => new Date(x.iso) - new Date(y.iso));
@@ -50915,8 +51048,27 @@ async function verifyPayment(){
       ? `Payment verified for ${a.appNumber} — venue inspection and review/recommendation are now due.`
       : `Payment verified for ${a.appNumber} — review/recommendation is now due.`,
     a.appNumber);
+  muni_notifyHealthReferral(a);
   renderAppDetail();
   muni_renderAll();
+}
+// Once the municipal fee is verified, an application that needs Ministry of Health approval is referred to the
+// linked Health Department. Tell the people there who assign inspections (same record the Health portal writes).
+async function muni_notifyHealthReferral(a){
+  try{
+    const raw = a.raw || {}; const rd = raw.regulatoryDocuments || {}; const list = raw.regulatoryDocList || [];
+    const need = rd['Ministry of Health Approval'] || rd['Health Certification'] || list.indexOf('Ministry of Health Approval') !== -1 || list.indexOf('Health Certification') !== -1;
+    if(!need || !window.storage) return;
+    const ags = (window.admin_getAgencies && window.admin_getAgencies()) || [];
+    const depts = ags.filter(x => x.type === 'Ministry of Health' && x.status === 'Active' && String(x.linkedMuniId) === String(currentUser.muniId));
+    for(const h of depts){
+      const id = 'ref-' + a.appNumber; const key = `notification:${h.id}:${id}`;
+      try{ const ex = await window.storage.get(key, true); if(ex && ex.value) continue; }catch(e){}
+      await window.storage.set(key, JSON.stringify({ id, muniId: h.id, targetPermission: 'inspections.assign', type: 'health-referral',
+        message: `${a.appNumber} (${a.title || a.applicant || 'application'}) is ready for inspection. Municipal fee verified.`, appNumber: a.appNumber, targetEmail: null,
+        createdBy: String(currentUser.email || '').toLowerCase(), createdAt: new Date().toISOString(), readBy: [] }), true);
+    }
+  }catch(e){ /* best effort */ }
 }
 async function unverifyPayment(){
   const a = applications.find(a => a.id === activeAppId);
@@ -63449,6 +63601,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     venueRegistryModal: 'closeVenueRegistryModal',
     jcfd_userModal: 'jcfd_closeUserModal',
     hlth_userModal: 'hlth_closeUserModal',
+    hlth_archiveModal: 'hlth_closeArchive',
     hlth_inspectModal: 'hlth_closeInspectModal',
     hlth_monModal: 'hlth_closeMonModal',
     hlth_flagModal: 'hlth_closeFlagModal',
@@ -63702,6 +63855,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   let hlthViewName = '';
   let hlthLoadedOnce = false;
   let hlthSettings = null;
+  let hlthReassignApp = null;
   let hlthVenues = [];
   let hlthWatch = [];
   let hlthFlagCtx = null;
@@ -63719,8 +63873,68 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   const isDirector = () => !!hlthCurrentUser && hlthCurrentUser.role === ROLE_DIRECTOR;
   const isSupervisor = () => !!hlthCurrentUser && hlthCurrentUser.role === ROLE_SUPERVISOR;
   const isInspector = () => !!hlthCurrentUser && hlthCurrentUser.role === ROLE_INSPECTOR;
-  const canAssign = () => isDirector() || isSupervisor();
-  const canManageStaff = () => isDirector();
+  // ---- Permissions: the Director decides what Supervisors and Inspectors may do ----
+  const PERM_GROUPS = [
+    { group: 'Users', items: [
+      { key: 'users.manage', label: 'Create and manage users', desc: 'Add, edit, suspend and delete Supervisor and Inspector accounts.' } ] },
+    { group: 'Inspections', items: [
+      { key: 'applications.viewAll', label: 'View all applications', desc: 'See every referred application. Without this, a person sees only what is assigned to them.' },
+      { key: 'inspections.assign', label: 'Assign and reassign inspections', desc: 'Give an application to an inspector, or move it to another one.' },
+      { key: 'inspections.record', label: 'Record and recall inspections', desc: 'Record a passed or failed result, and recall it, on their own assigned applications.' },
+      { key: 'inspections.recordAny', label: 'Act on other inspectors\u2019 work', desc: 'Also record inspections and visits on applications assigned to someone else.' } ] },
+    { group: 'Enhanced Health Monitoring', items: [
+      { key: 'monitoring.toggle', label: 'Turn monitoring on or off', desc: 'Require or remove Enhanced Health Monitoring, and remove a recorded visit.' },
+      { key: 'monitoring.visit', label: 'Record event-day visits', desc: 'Record the extra visit made on the day of the event, on their own assigned applications.' } ] },
+    { group: 'Flagging', items: [
+      { key: 'flags.request', label: 'Request a flag', desc: 'Ask for an applicant or company director to be added to the watch list.' },
+      { key: 'flags.direct', label: 'Flag directly', desc: 'Add people to the watch list without a request, and remove them.' },
+      { key: 'flags.decide', label: 'Accept or decline flag requests', desc: 'Decide the requests sent in by inspectors.' } ] },
+    { group: 'Reports and archive', items: [
+      { key: 'reports.view', label: 'View reports', desc: 'Open the Reports page: totals, outcomes, workload and monitoring.' },
+      { key: 'reports.export', label: 'Export report data', desc: 'Download report and archive data as a CSV file.' },
+      { key: 'archive.manage', label: 'Archive licensing years', desc: 'Open the Archive page and save a dated snapshot of the year.' } ] },
+    { group: 'Oversight and policy', items: [
+      { key: 'watchlist.view', label: 'View the watch list', desc: 'Open the Watch list page.' },
+      { key: 'sla.view', label: 'View SLA breaches', desc: 'Open the SLA breaches page.' },
+      { key: 'settings.manage', label: 'Edit SLA policy, monitoring rules and venues', desc: 'Change the department\u2019s policy settings.' } ] }
+  ];
+  const PERM_KEYS = PERM_GROUPS.reduce((a, g) => a.concat(g.items.map(i => i.key)), []);
+  const PERM_DEFAULTS = {
+    Supervisor: ['applications.viewAll','inspections.assign','inspections.record','inspections.recordAny','monitoring.toggle','monitoring.visit','flags.request','flags.direct','flags.decide','watchlist.view','sla.view','reports.view','reports.export'],
+    Inspector: ['inspections.record','monitoring.visit','flags.request']
+  };
+  let hlthPerms = null;
+  let hlthAppsView = 'pending'; // which Applications list is open: pending | approved | rejected
+  const appsPageOf = v => v === 'approved' ? 'approved' : v === 'rejected' ? 'rejected' : 'applications';
+  const viewOfState = st => st === 'passed' ? 'approved' : st === 'failed' ? 'rejected' : 'pending';
+  function defaultPerms(){
+    const out = { Supervisor: {}, Inspector: {}, updatedBy: '', updatedAt: '' };
+    ['Supervisor','Inspector'].forEach(r => PERM_KEYS.forEach(k => { out[r][k] = PERM_DEFAULTS[r].indexOf(k) !== -1; }));
+    return out;
+  }
+  async function loadPerms(){
+    const d = defaultPerms(); hlthPerms = d;
+    if(!hlthCurrentBranch) return;
+    try{
+      const r = await window.storage.get(`healthDept:${hlthCurrentBranch.id}:permissions`, true);
+      if(r && r.value){
+        const sv = JSON.parse(r.value);
+        ['Supervisor','Inspector'].forEach(role => PERM_KEYS.forEach(k => { if(sv.roles && sv.roles[role] && typeof sv.roles[role][k] === 'boolean') d[role][k] = sv.roles[role][k]; }));
+        d.updatedBy = sv.updatedBy || ''; d.updatedAt = sv.updatedAt || '';
+      }
+    }catch(e){}
+  }
+  const can = key => {
+    if(!hlthCurrentUser) return false;
+    if(isDirector()) return true;
+    const m = hlthPerms && hlthPerms[hlthCurrentUser.role];
+    return !!(m && m[key]);
+  };
+  const mineOnly = () => !!hlthCurrentUser && !can('applications.viewAll');
+  const isMine = i => !!(i && hlthCurrentUser && i.assignedToId && String(i.assignedToId) === String(hlthCurrentUser.id));
+  const canRecordOn = i => can('inspections.record') && (isMine(i) || can('inspections.recordAny'));
+  const canVisitOn = i => can('monitoring.visit') && (isMine(i) || can('inspections.recordAny'));
+  const canManageStaff = () => can('users.manage');
 
   // ---------------- Agency / jurisdiction ----------------
   function agencies(){ return (window.admin_getAgencies && window.admin_getAgencies()) || []; }
@@ -63766,22 +63980,29 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   initRegistryData();
 
   // ---------------- Login / session ----------------
+  function applyNavPerms(){
+    $('hlth_navUsers').classList.toggle('hidden', !canManageStaff());
+    $('hlth_navSettings').classList.toggle('hidden', !can('settings.manage'));
+    $('hlth_navWatch').classList.toggle('hidden', !can('watchlist.view'));
+    $('hlth_navSla').classList.toggle('hidden', !can('sla.view'));
+    $('hlth_navReports').classList.toggle('hidden', !can('reports.view'));
+    $('hlth_navArchive').classList.toggle('hidden', !can('archive.manage'));
+    $('hlth_navAppsLabel').textContent = mineOnly() ? 'My assignments' : 'Applications';
+  }
   async function enterShellAsUser(user, branchId){
     hlthCurrentUser = user;
     hlthCurrentBranch = branchById(branchId);
     hlthLoadedOnce = false;
+    await loadPerms();
     $('hlth_loginScreen').classList.add('hidden');
     $('hlth_appShell').classList.remove('hidden');
     $('hlth_sidebarBranch').textContent = hlthCurrentBranch ? hlthCurrentBranch.name : '—';
     $('hlth_sidebarAvatar').textContent = (user.name || '?').charAt(0).toUpperCase();
     $('hlth_sidebarUserName').textContent = user.name;
     $('hlth_sidebarUserRole').textContent = user.role;
-    $('hlth_navUsers').classList.toggle('hidden', !canManageStaff());
-    $('hlth_navSettings').classList.toggle('hidden', !isDirector());
-    $('hlth_navWatch').classList.toggle('hidden', isInspector());
-    $('hlth_navSla').classList.toggle('hidden', isInspector());
-    $('hlth_navAppsLabel').textContent = isInspector() ? 'My assignments' : 'Applications';
+    applyNavPerms();
     goPage('dashboard');
+    startNotifications();
   }
 
   async function attemptLogin(){
@@ -63894,7 +64115,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
 
   function logout(){
     if(window.ATDBackend && window.ATDBackend.isConfigured()) window.ATDBackend.signOut();
-    hlthCurrentUser = null; hlthCurrentBranch = null; hlthApps = []; hlthInspections = {}; hlthActiveAppNumber = null; hlthLoadedOnce = false; hlthSettings = null; hlthVenues = []; hlthWatch = [];
+    stopNotifications(); hlthCurrentUser = null; hlthAppsView = 'pending'; hlthPerms = null; hlthCurrentBranch = null; hlthApps = []; hlthInspections = {}; hlthActiveAppNumber = null; hlthLoadedOnce = false; hlthSettings = null; hlthVenues = []; hlthWatch = [];
     $('hlth_appShell').classList.add('hidden');
     $('hlth_loginScreen').classList.remove('hidden');
     $('hlth_loginEmail').value = ''; $('hlth_loginPassword').value = '';
@@ -63903,20 +64124,287 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   }
   window.hlth_logout = logout;
 
+
+  // =====================================================================
+  // Notifications (dashboard bell) for every health officer
+  // =====================================================================
+  let hlthNotifs = [], hlthNotifOpen = false, hlthNotifTimer = null;
+  const NOTIF_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>';
+  // Writes one record under notification:<departmentId>:<id>. `perm` routes it to everyone who holds that
+  // permission (the Director always does); `email` sends it to one person only. The sender never sees their own.
+  async function hlthNotify(perm, type, message, appNumber, email, fixedId){
+    if(!window.storage || !hlthCurrentBranch || !hlthCurrentUser) return false;
+    try{
+      const id = fixedId || ('notif-' + Date.now() + '-' + Math.floor(Math.random() * 100000));
+      const rec = { id, muniId: hlthCurrentBranch.id, targetPermission: perm || null, type, message, appNumber: appNumber || null,
+        targetEmail: email ? String(email).toLowerCase() : null, createdBy: String(hlthCurrentUser.email || '').toLowerCase(),
+        createdAt: new Date().toISOString(), readBy: [] };
+      await window.storage.set(`notification:${hlthCurrentBranch.id}:${id}`, JSON.stringify(rec), true);
+      return true;
+    }catch(e){ return false; }
+  }
+  function userEmailById(id){ const u = hlthUsers.find(x => String(x.id) === String(id)); return u ? u.email : ''; }
+  function myEmail(){ return String((hlthCurrentUser && hlthCurrentUser.email) || '').toLowerCase(); }
+
+  async function loadNotifications(){
+    if(!hlthCurrentUser || !hlthCurrentBranch){ hlthNotifs = []; renderNotifBell(); return; }
+    const out = [];
+    try{
+      const list = await window.storage.list(`notification:${hlthCurrentBranch.id}:`, true);
+      for(const key of ((list && list.keys) || [])){
+        try{
+          const r = await window.storage.get(key, true); if(!r || !r.value) continue;
+          const rec = JSON.parse(r.value);
+          if(rec.targetPermission && !can(rec.targetPermission)) continue;
+          if(rec.targetEmail && rec.targetEmail !== myEmail()) continue;
+          if(rec.createdBy && rec.createdBy === myEmail() && !rec.targetEmail && rec.type !== 'health-referral') continue;
+          out.push({ key, id: rec.id, type: rec.type, message: rec.message, appNumber: rec.appNumber, createdAt: rec.createdAt,
+            read: Array.isArray(rec.readBy) && rec.readBy.includes(myEmail()) });
+        }catch(e){}
+      }
+    }catch(e){}
+    // Live SLA alerts for people who can see the SLA page.
+    const breaches = [];
+    if(can('sla.view') && hlthLoadedOnce){
+      try{ allBreaches().slice(0, 15).forEach(b => breaches.push({ key: null, id: 'sla-' + b.app.appNumber + '-' + b.stage, type: 'health-sla', message: `${b.app.appNumber}: ${b.stage} target missed by ${fmtOver(b.over)}.`, appNumber: b.app.appNumber, createdAt: null, read: false, breach: true })); }catch(e){}
+    }
+    out.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    hlthNotifs = breaches.concat(out);
+    renderNotifBell();
+  }
+  function timeAgo(iso){
+    if(!iso) return 'now';
+    const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+    if(m < 1) return 'just now'; if(m < 60) return m + 'm ago';
+    const h = Math.floor(m / 60); if(h < 24) return h + 'h ago';
+    return Math.floor(h / 24) + 'd ago';
+  }
+  function renderNotifBell(){
+    const badge = $('hlth_notifBadge'), body = $('hlth_notifPanelBody'); if(!badge || !body) return;
+    const unread = hlthNotifs.filter(n => !n.read).length;
+    badge.textContent = unread > 99 ? '99+' : String(unread);
+    badge.classList.toggle('hidden', !unread);
+    body.innerHTML = hlthNotifs.length ? hlthNotifs.slice(0, 40).map((n, ix) => `
+      <div class="notif-item ${n.read ? '' : 'unread'}" onclick="hlth_notifClick(${ix})">
+        <div class="notif-row"><span class="notif-icon">${NOTIF_ICON}</span><div class="notif-msg">${esc(n.message)}</div></div>
+        <div class="notif-meta"><span>${esc(n.appNumber || '')}${n.breach ? ' · SLA' : ''}</span><span>${timeAgo(n.createdAt)}</span></div>
+      </div>`).join('') : '<div class="notif-empty">No notifications yet.</div>';
+  }
+  async function markNotifRead(n){
+    if(!n || n.read || !n.key) return;
+    n.read = true; renderNotifBell();
+    try{
+      const r = await window.storage.get(n.key, true);
+      if(r && r.value){ const rec = JSON.parse(r.value); rec.readBy = Array.isArray(rec.readBy) ? rec.readBy : []; if(!rec.readBy.includes(myEmail())){ rec.readBy.push(myEmail()); await window.storage.set(n.key, JSON.stringify(rec), true); } }
+    }catch(e){}
+  }
+  window.hlth_notifClick = function(ix){
+    const n = hlthNotifs[ix]; if(!n) return;
+    markNotifRead(n);
+    hlthNotifOpen = false; $('hlth_notifPanel').classList.add('hidden');
+    if(n.breach){ goPage('sla'); return; }
+    if(n.type === 'health-flag-request' && can('flags.decide')){ goPage('watchlist'); return; }
+    if(n.appNumber) openApp(n.appNumber);
+  };
+  window.hlth_markAllNotificationsRead = async function(){
+    const un = hlthNotifs.filter(n => !n.read && n.key);
+    hlthNotifs.forEach(n => { if(n.key) n.read = true; }); renderNotifBell();
+    for(const n of un){ n.read = false; await markNotifRead(n); }
+  };
+  window.hlth_toggleNotifPanel = function(ev){
+    if(ev) ev.stopPropagation();
+    hlthNotifOpen = !hlthNotifOpen; $('hlth_notifPanel').classList.toggle('hidden', !hlthNotifOpen);
+    if(hlthNotifOpen) loadNotifications();
+  };
+  document.addEventListener('click', e => {
+    if(!hlthNotifOpen) return;
+    const w = $('hlth_notifBellWrap'); if(w && !w.contains(e.target)){ hlthNotifOpen = false; $('hlth_notifPanel').classList.add('hidden'); }
+  });
+  function startNotifications(){
+    stopNotifications(); loadNotifications();
+    hlthNotifTimer = setInterval(() => { if(hlthCurrentUser) loadNotifications(); }, 60000);
+  }
+  function stopNotifications(){ if(hlthNotifTimer) clearInterval(hlthNotifTimer); hlthNotifTimer = null; hlthNotifs = []; hlthNotifOpen = false; const p = $('hlth_notifPanel'); if(p) p.classList.add('hidden'); renderNotifBell(); }
+  // Applications whose municipal fee was verified recently and have not been picked up yet. One record per
+  // application (fixed id), written by the first person who can assign work; the Municipal portal writes the same record.
+  async function referralNotices(){
+    if(!can('inspections.assign') || !hlthLoadedOnce) return;
+    const cutoff = Date.now() - 7 * 86400000;
+    for(const a of hlthApps){
+      if(a.closed || a.paymentReversed || stateOf(a) !== 'unassigned') continue;
+      const at = a.src && a.src.paymentVerifiedAt ? new Date(a.src.paymentVerifiedAt).getTime() : 0;
+      if(!at || at < cutoff) continue;
+      const id = 'ref-' + a.appNumber;
+      try{ const ex = await window.storage.get(`notification:${hlthCurrentBranch.id}:${id}`, true); if(ex && ex.value) continue; }catch(e){}
+      await hlthNotify('inspections.assign', 'health-referral', `${a.appNumber} (${a.title || a.applicant}) is ready for inspection. Municipal fee verified.`, a.appNumber, null, id);
+    }
+  }
+
+  // =====================================================================
+  // Reports
+  // =====================================================================
+  function repRange(){
+    const per = $('hlth_repPeriod').value; const today = new Date(); const iso = d => d.toISOString().slice(0,10);
+    if(per === 'year') return { from: today.getFullYear() + '-01-01', to: '' };
+    if(per === '90' || per === '30'){ const d = new Date(today.getTime() - Number(per) * 86400000); return { from: iso(d), to: '' }; }
+    if(per === 'custom') return { from: $('hlth_repFrom').value || '', to: $('hlth_repTo').value || '' };
+    return { from: '', to: '' };
+  }
+  window.hlth_repPeriodChanged = function(){
+    const c = $('hlth_repPeriod').value === 'custom';
+    $('hlth_repFromWrap').classList.toggle('hidden', !c); $('hlth_repToWrap').classList.toggle('hidden', !c);
+    renderReports();
+  };
+  function repApps(){
+    const r = repRange();
+    return visibleApps().filter(a => { const d = (a.src && a.src.submittedDate) || ''; if(r.from && d < r.from) return false; if(r.to && d > r.to) return false; return true; });
+  }
+  function barRows(counts){
+    const e = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    if(!e.length) return '<p class="report-empty">No data for this period.</p>';
+    const max = Math.max.apply(null, e.map(x => x[1]));
+    return e.map(([l, v]) => `<div class="report-bar-row"><div class="report-bar-label">${esc(l)}</div><div class="report-bar-track"><div class="report-bar-fill" style="width:${max ? v / max * 100 : 0}%;"></div></div><div class="report-bar-value">${v}</div></div>`).join('');
+  }
+  const OUT_LABEL = { unassigned: 'Awaiting assignment', assigned: 'Assigned, not yet inspected', passed: 'Passed', failed: 'Failed' };
+  const daysBetween = (a, b) => (new Date(b).getTime() - new Date(a).getTime()) / 86400000;
+  const avg = arr => arr.length ? (arr.reduce((x, y) => x + y, 0) / arr.length) : null;
+  const fmtDays = v => v == null ? 'n/a' : (v < 0.1 ? '<0.1' : v.toFixed(1)) + ' days';
+  function repData(){
+    const list = repApps(); const now = Date.now();
+    const by = { unassigned: 0, assigned: 0, passed: 0, failed: 0 };
+    const types = {}, months = {}; const insp = {};
+    const toInspect = [], toAssign = [];
+    let breaches = 0, monReq = 0, monDone = 0, monOk = 0, monConcern = 0;
+    list.forEach(a => {
+      const st = stateOf(a); by[st]++;
+      const i = hlthInspections[a.appNumber];
+      const tkey = a.eventType || a.title || 'Other'; types[tkey] = (types[tkey] || 0) + 1;
+      const d = a.src && a.src.submittedDate; if(d && d.length >= 7){ months[d.slice(0,7)] = (months[d.slice(0,7)] || 0) + 1; }
+      if(i && i.assignedToId){
+        const k = i.assignedToName || 'Unknown'; insp[k] = insp[k] || { open: 0, passed: 0, failed: 0, days: [] };
+        if(st === 'assigned') insp[k].open++; else if(st === 'passed') insp[k].passed++; else if(st === 'failed') insp[k].failed++;
+        if((st === 'passed' || st === 'failed') && i.assignedAt && i.recordedAt){ const dd = daysBetween(i.assignedAt, i.recordedAt); insp[k].days.push(dd); toInspect.push(dd); }
+        if(i.assignedAt && d){ toAssign.push(Math.max(0, daysBetween(d + 'T23:59:59', i.assignedAt))); }
+      }
+      breaches += slaBreachesFor(a, now).length;
+      if(monitoringApplies(a)){ const m = monitoringOf(a); if(m.required){ monReq++; if(m.visit){ monDone++; if(m.visit.result === 'Satisfactory') monOk++; else monConcern++; } } }
+    });
+    const decided = by.passed + by.failed;
+    return { list, by, types, months, insp, toInspect, toAssign, breaches, monReq, monDone, monOk, monConcern, passRate: decided ? Math.round(by.passed / decided * 100) : null };
+  }
+  function renderReports(){
+    if(!$('hlth_repCards') || !hlthCurrentUser || !can('reports.view')) return;
+    $('hlth_repExportBtn').classList.toggle('hidden', !can('reports.export'));
+    const d = repData();
+    const card = (v, l) => `<div class="stat-card"><div class="sc-value">${v}</div><div class="sc-label">${esc(l)}</div></div>`;
+    $('hlth_repCards').innerHTML = card(d.list.length, 'Applications referred') + card(d.by.unassigned + d.by.assigned, 'Still open') + card(d.by.passed, 'Passed') + card(d.by.failed, 'Failed')
+      + card(d.passRate == null ? 'n/a' : d.passRate + '%', 'Pass rate') + card(fmtDays(avg(d.toAssign)), 'Average time to assign') + card(fmtDays(avg(d.toInspect)), 'Average time to inspect') + card(d.breaches, 'SLA targets missed');
+    $('hlth_repOutcome').innerHTML = barRows(Object.keys(d.by).reduce((o, k) => { o[OUT_LABEL[k]] = d.by[k]; return o; }, {}));
+    $('hlth_repType').innerHTML = barRows(d.types);
+    $('hlth_repMonth').innerHTML = barRows(d.months);
+    const names = Object.keys(d.insp).sort();
+    $('hlth_repInspBody').innerHTML = names.length ? names.map(n => { const x = d.insp[n]; return `<tr><td>${esc(n)}</td><td>${x.open}</td><td>${x.passed}</td><td>${x.failed}</td><td>${fmtDays(avg(x.days))}</td></tr>`; }).join('')
+      : '<tr><td colspan="5"><div class="empty-state" style="padding:16px 0;">No inspections have been assigned in this period.</div></td></tr>';
+    $('hlth_repMon').innerHTML = `<div class="stat-grid" style="margin:0;">${card(d.monReq, 'Monitoring required')}${card(d.monDone, 'Event-day visits recorded')}${card(d.monOk, 'Satisfactory')}${card(d.monConcern, 'Concerns raised')}${card(Math.max(0, d.monReq - d.monDone), 'Visits still due')}</div>`;
+    $('hlth_repRows').innerHTML = d.list.length ? d.list.map(a => { const i = hlthInspections[a.appNumber]; const m = monitoringApplies(a) ? monitoringOf(a) : null;
+      return `<tr><td><strong>${esc(a.appNumber)}</strong></td><td>${esc(a.applicant)}</td><td>${esc(a.title)}</td><td>${dateLabel(a)}</td><td>${i && i.assignedToName ? esc(i.assignedToName) : '<span style="color:var(--text-muted);">Not assigned</span>'}</td><td>${stateBadge(a)}</td><td>${m && m.required ? (m.visit ? esc('Visit: ' + m.visit.result) : 'Visit due') : 'Not required'}</td></tr>`; }).join('')
+      : '<tr><td colspan="7"><div class="empty-state" style="padding:16px 0;">No applications in this period.</div></td></tr>';
+  }
+  window.hlth_renderReports = renderReports;
+  function downloadCsv(filename, headers, rows){
+    const q = v => { const t = String(v == null ? '' : v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+    const csv = [headers.map(q).join(',')].concat(rows.map(r => r.map(q).join(','))).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  function appCsvRow(a){
+    const i = hlthInspections[a.appNumber]; const m = monitoringApplies(a) ? monitoringOf(a) : null;
+    return [a.appNumber, a.applicant, a.title, a.eventType || '', a.date || '', a.venue || '', a.src.submittedDate || '', i && i.assignedToName || '', OUT_LABEL[stateOf(a)], i && i.inspectionDate || '', m && m.required ? (m.visit ? 'Visit: ' + m.visit.result : 'Visit due') : 'Not required'];
+  }
+  const APP_CSV_HEAD = ['Application #', 'Applicant', 'Event', 'Event type', 'Event date', 'Venue', 'Submitted', 'Inspector', 'Inspection', 'Inspection date', 'Monitoring'];
+  window.hlth_exportReport = function(){
+    if(!can('reports.export')){ toast("You don't have permission to export reports."); return; }
+    const d = repData(); const r = repRange();
+    downloadCsv(`health-report-${new Date().toISOString().slice(0,10)}.csv`, APP_CSV_HEAD, d.list.map(appCsvRow));
+    audit('report.export', `Exported ${d.list.length} application(s)${r.from || r.to ? ' for ' + (r.from || 'start') + ' to ' + (r.to || 'today') : ''}.`);
+    toast('Report exported.');
+  };
+
+  // =====================================================================
+  // Licensing-year archive (Director, or anyone given the permission)
+  // =====================================================================
+  let hlthArchiveView = null;
+  async function loadArchives(){
+    const years = [];
+    try{
+      const list = await window.storage.list(`archiveYear:${hlthCurrentBranch.id}:`, true);
+      for(const key of ((list && list.keys) || [])){ try{ const r = await window.storage.get(key, true); if(r && r.value) years.push(JSON.parse(r.value)); }catch(e){} }
+    }catch(e){}
+    return years.sort((a, b) => String(b.year).localeCompare(String(a.year)));
+  }
+  async function renderArchive(){
+    const body = $('hlth_archiveBody'); if(!body || !hlthCurrentBranch) return;
+    body.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:20px;">${window.atdLoadingHtml ? window.atdLoadingHtml() : 'Loading…'}</td></tr>`;
+    const years = await loadArchives();
+    body.innerHTML = years.length ? years.map(y => `<tr><td>${esc(String(y.year))}</td><td>${esc(y.archivedDate)}${y.archivedBy ? `<div class="cell-sub">${esc(y.archivedBy)}</div>` : ''}</td><td>${(y.applications || []).length}</td><td><button class="btn btn-sm" onclick="hlth_viewArchive('${esc(String(y.year))}')">View</button></td></tr>`).join('')
+      : '<tr><td colspan="4" style="text-align:center; color:var(--text-muted); padding:20px;">No licensing years have been archived yet.</td></tr>';
+  }
+  window.hlth_archiveYear = async function(){
+    if(!can('archive.manage')){ toast("You don't have permission to archive licensing years."); return; }
+    await loadApplications(true);
+    const list = visibleApps();
+    if(!list.length){ toast('There are no applications on file to archive.'); return; }
+    const year = new Date().getFullYear();
+    const existing = (await loadArchives()).find(y => String(y.year) === String(year));
+    const msg = `Archive all ${list.length} application(s) referred to your department as the ${year} licensing year snapshot? This does not remove anything from your Applications lists.` + (existing ? ` A ${year} snapshot already exists and will be replaced.` : '');
+    if(!(await window.atdConfirm(msg))) return;
+    const record = { year, archivedDate: new Date().toISOString().slice(0,10), archivedBy: hlthCurrentUser.name,
+      applications: list.map(a => { const i = hlthInspections[a.appNumber]; const m = monitoringApplies(a) ? monitoringOf(a) : null;
+        return { appNumber: a.appNumber, applicant: a.applicant, title: a.title, eventType: a.eventType || '', eventDate: a.date || '', venue: a.venue || '', submitted: (a.src && a.src.submittedDate) || '',
+          inspector: i && i.assignedToName || '', state: stateOf(a), inspectionDate: i && i.inspectionDate || '', monitoring: m && m.required ? (m.visit ? 'Visit: ' + m.visit.result : 'Visit due') : 'Not required' }; }) };
+    try{ await window.storage.set(`archiveYear:${hlthCurrentBranch.id}:${year}`, JSON.stringify(record), true); }
+    catch(e){ toast('Could not archive right now. Please try again.'); return; }
+    audit('archive.year', `Archived ${list.length} application(s) for the ${year} licensing year.`);
+    toast(`${list.length} application(s) archived for ${year}.`);
+    renderArchive();
+  };
+  window.hlth_viewArchive = async function(year){
+    const rec = (await loadArchives()).find(y => String(y.year) === String(year)); if(!rec) return;
+    hlthArchiveView = rec;
+    $('hlth_archiveTitle').textContent = `${rec.year} Licensing Year`;
+    $('hlth_archiveSub').textContent = `Archived ${rec.archivedDate}${rec.archivedBy ? ' by ' + rec.archivedBy : ''}. ${(rec.applications || []).length} application(s).`;
+    $('hlth_archiveRows').innerHTML = (rec.applications || []).length ? rec.applications.map(a => `<tr><td>${esc(a.appNumber)}</td><td>${esc(a.applicant)}</td><td>${esc(a.title)}</td><td>${esc(a.submitted)}</td><td>${esc(a.inspector || 'Not assigned')}</td><td>${esc(OUT_LABEL[a.state] || a.state)}</td></tr>`).join('')
+      : '<tr><td colspan="6" class="table-empty">Nothing was archived for this year.</td></tr>';
+    $('hlth_archiveExportBtn').classList.toggle('hidden', !can('reports.export'));
+    $('hlth_archiveModal').classList.remove('hidden');
+  };
+  window.hlth_closeArchive = function(){ $('hlth_archiveModal').classList.add('hidden'); hlthArchiveView = null; };
+  window.hlth_exportArchive = function(){
+    if(!hlthArchiveView || !can('reports.export')) return;
+    downloadCsv(`health-archive-${hlthArchiveView.year}.csv`, ['Application #', 'Applicant', 'Event', 'Event type', 'Event date', 'Venue', 'Submitted', 'Inspector', 'Inspection', 'Inspection date', 'Monitoring'],
+      hlthArchiveView.applications.map(a => [a.appNumber, a.applicant, a.title, a.eventType, a.eventDate, a.venue, a.submitted, a.inspector, OUT_LABEL[a.state] || a.state, a.inspectionDate, a.monitoring]));
+    audit('report.export', `Exported the ${hlthArchiveView.year} archive.`);
+  };
+
   // ---------------- Navigation ----------------
   function goPage(page){
-    if((page === 'users' && !canManageStaff()) || (page === 'settings' && !isDirector()) || ((page === 'watchlist' || page === 'sla') && isInspector())){ toast("You don't have permission to view this page."); page = 'dashboard'; }
+    if((page === 'users' && !canManageStaff()) || (page === 'settings' && !can('settings.manage')) || (page === 'watchlist' && !can('watchlist.view')) || (page === 'sla' && !can('sla.view')) || (page === 'reports' && !can('reports.view')) || (page === 'archive' && !can('archive.manage'))){ toast("You don't have permission to view this page."); page = 'dashboard'; }
+    const isList = page === 'applications' || page === 'approved' || page === 'rejected';
+    if(isList) hlthAppsView = page === 'approved' ? 'approved' : page === 'rejected' ? 'rejected' : 'pending';
     document.querySelectorAll('#shell-hlth .page').forEach(p => p.classList.add('hidden'));
-    const el = $('hlth_page-' + page); if(el) el.classList.remove('hidden');
-    const navPage = page === 'appdetail' ? 'applications' : page;
+    const el = $('hlth_page-' + (isList ? 'applications' : page)); if(el) el.classList.remove('hidden');
+    const navPage = page === 'appdetail' ? appsPageOf(hlthAppsView) : page;
     document.querySelectorAll('#shell-hlth .nav-item').forEach(n => n.classList.toggle('active', n.dataset.page === navPage));
-    const titles = { dashboard: 'Dashboard', applications: isInspector() ? 'My assignments' : 'Applications', appdetail: 'Application details', watchlist: 'Watch list', sla: 'SLA breaches', settings: 'Monitoring & SLA policy', users: 'Staff', profile: 'Profile' };
+    const titles = { dashboard: 'Dashboard', applications: mineOnly() ? 'My assignments' : 'Applications', approved: 'Approved applications', rejected: 'Rejected applications', appdetail: 'Application details', watchlist: 'Watch list', sla: 'SLA breaches', settings: 'Monitoring & SLA policy', reports: 'Reports', archive: 'Archive', users: 'Users & Roles', profile: 'Profile' };
     $('hlth_topbarTitle').textContent = titles[page] || 'Dashboard';
     if(page === 'dashboard') renderDashboard();
-    if(page === 'applications') loadApplications().then(renderApplications);
+    if(isList) loadApplications().then(renderApplications);
     if(page === 'users') renderUsers();
     if(page === 'watchlist') loadApplications().then(renderWatchlist);
     if(page === 'sla') loadApplications().then(renderSla);
+    if(page === 'reports') loadApplications().then(renderReports);
+    if(page === 'archive') renderArchive();
     if(page === 'settings') loadApplications().then(renderSettings);
     if(page === 'profile') renderProfile();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -64013,10 +64501,13 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     });
     referred.sort((a,b) => String(b.appNumber).localeCompare(String(a.appNumber), undefined, { numeric: true }));
     hlthApps = referred; hlthInspections = insp;
+    await loadPerms(); applyNavPerms();
     await loadSettings();
     await loadWatch();
     hlthLoadedOnce = true;
-    if(!isInspector()) await syncMonitoring();
+    updateNavCounts();
+    if(!mineOnly()) await syncMonitoring();
+    referralNotices().then(() => { if(hlthCurrentUser) loadNotifications(); });
   }
   window.hlth_loadApplications = async function(force){ await loadApplications(!!force); renderApplications(); renderDashboard(); };
 
@@ -64033,7 +64524,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       passed: '<span class="badge badge-green">Passed</span>', failed: '<span class="badge badge-red">Failed</span>' }[s];
   }
   function visibleApps(){
-    if(isInspector()) return hlthApps.filter(a => { const i = hlthInspections[a.appNumber]; return i && String(i.assignedToId) === String(hlthCurrentUser.id); });
+    if(mineOnly()) return hlthApps.filter(a => { const i = hlthInspections[a.appNumber]; return i && String(i.assignedToId) === String(hlthCurrentUser.id); });
     return hlthApps;
   }
   function dateLabel(a){
@@ -64054,23 +64545,43 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     </tr>`;
   }
 
+  function updateNavCounts(){
+    const vis = visibleApps();
+    const ap = vis.filter(a => stateOf(a) === 'passed').length, rj = vis.filter(a => stateOf(a) === 'failed').length;
+    if($('hlth_cntApproved')) $('hlth_cntApproved').textContent = ap || '';
+    if($('hlth_cntRejected')) $('hlth_cntRejected').textContent = rj || '';
+  }
   function renderApplications(){
     const body = $('hlth_appsBody'); if(!body) return;
     const q = ($('hlth_appsSearch').value || '').trim().toLowerCase();
-    const f = $('hlth_appsFilter').value;
-    $('hlth_appsTitle').textContent = isInspector() ? 'My assignments' : 'Applications requiring a health inspection';
-    $('hlth_appsSub').textContent = isInspector()
-      ? 'Applications your supervisor has assigned to you for inspection.'
-      : `Applications referred by ${jurisdictionMuni() ? jurisdictionMuni().name : 'the linked municipal corporation'}: those that list Ministry of Health Approval among their required documents and whose municipal fee payment has been verified.`;
+    const view = hlthAppsView;
+    const f = view === 'pending' ? $('hlth_appsFilter').value : 'all';
+    $('hlth_appsFilter').classList.toggle('hidden', view !== 'pending');
+    if(view === 'approved'){
+      $('hlth_appsTitle').textContent = 'Approved applications';
+      $('hlth_appsSub').textContent = mineOnly() ? 'Your inspections that passed.' : 'Applications whose health inspection passed.';
+    } else if(view === 'rejected'){
+      $('hlth_appsTitle').textContent = 'Rejected applications';
+      $('hlth_appsSub').textContent = (mineOnly() ? 'Your inspections that failed.' : 'Applications whose health inspection failed.') + ' Open one to record a new inspection or recall the result.';
+    } else {
+      $('hlth_appsTitle').textContent = mineOnly() ? 'My assignments' : 'Applications requiring a health inspection';
+      $('hlth_appsSub').textContent = mineOnly()
+        ? 'Applications your supervisor has assigned to you for inspection. Passed and failed ones move to Approved and Rejected.'
+        : `Applications referred by ${jurisdictionMuni() ? jurisdictionMuni().name : 'the linked municipal corporation'}: those that list Ministry of Health Approval among their required documents and whose municipal fee payment has been verified. Passed and failed inspections move to Approved and Rejected.`;
+    }
     const rows = visibleApps().filter(a => {
+      const st = stateOf(a);
+      if(viewOfState(st) !== view) return false;
       if(f === 'monitor'){ if(!(monitoringApplies(a) && monitoringOf(a).required)) return false; }
       else if(f === 'sla'){ if(!slaBreachesFor(a, Date.now()).length) return false; }
-      else if(f !== 'all' && stateOf(a) !== f) return false;
+      else if(f !== 'all' && st !== f) return false;
       if(q && ![a.appNumber, a.applicant, a.title, a.eventType, a.venue].join(' ').toLowerCase().includes(q)) return false;
       return true;
     });
+    const empty = view === 'approved' ? 'No inspections have passed yet.' : view === 'rejected' ? 'No inspections have failed.' : (mineOnly() ? 'Nothing is waiting for your inspection.' : 'No applications match.');
     body.innerHTML = rows.length ? rows.map(a => appRow(a, true)).join('')
-      : `<tr><td colspan="8"><div class="empty-state" style="padding:20px 0;">${isInspector() ? 'Nothing has been assigned to you yet.' : 'No applications match.'}</div></td></tr>`;
+      : `<tr><td colspan="8"><div class="empty-state" style="padding:20px 0;">${empty}</div></td></tr>`;
+    updateNavCounts();
   }
   window.hlth_renderApplications = renderApplications;
 
@@ -64082,11 +64593,11 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const mine = visibleApps();
     const open = mine.filter(a => !a.closed);
     const count = s => mine.filter(a => stateOf(a) === s).length;
-    const cards = isInspector()
+    const cards = mineOnly()
       ? [['Waiting for my inspection', open.filter(a => stateOf(a) === 'assigned').length], ['Passed', count('passed')], ['Failed', count('failed')], ['All assigned to me', mine.length]]
       : [['Awaiting assignment', open.filter(a => stateOf(a) === 'unassigned').length], ['Assigned, not yet inspected', open.filter(a => stateOf(a) === 'assigned').length], ['Passed', count('passed')], ['Failed', count('failed')],
          ['Enhanced monitoring, visit due', mine.filter(a => { const m = monitoringOf(a); return monitoringApplies(a) && m.required && !m.visit; }).length], ['SLA targets missed', allBreaches().length]];
-    $('hlth_dashTitle').textContent = isInspector() ? 'My dashboard' : 'Dashboard';
+    $('hlth_dashTitle').textContent = mineOnly() ? 'My dashboard' : 'Dashboard';
     grid.innerHTML = cards.map(([label, val]) => `
       <div class="stat-card">
         <div class="sc-top"><div class="sc-icon" style="background:var(--blue-tint); color:var(--blue);">
@@ -64095,9 +64606,9 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
         <div class="sc-value">${val}</div>
         <div class="sc-label">${esc(label)}</div>
       </div>`).join('');
-    const attention = open.filter(a => isInspector() ? stateOf(a) === 'assigned' : (stateOf(a) === 'unassigned' || stateOf(a) === 'assigned' || stateOf(a) === 'failed'));
+    const attention = open.filter(a => mineOnly() ? stateOf(a) === 'assigned' : (stateOf(a) === 'unassigned' || stateOf(a) === 'assigned' || stateOf(a) === 'failed'));
     attention.sort((a,b) => String(a.date || '9999').localeCompare(String(b.date || '9999')));
-    $('hlth_dashListTitle').textContent = isInspector() ? 'Waiting for my inspection' : 'Needs attention';
+    $('hlth_dashListTitle').textContent = mineOnly() ? 'Waiting for my inspection' : 'Needs attention';
     $('hlth_dashBody').innerHTML = attention.length ? attention.slice(0, 12).map(a => {
       const i = hlthInspections[a.appNumber];
       return `<tr><td><strong>${esc(a.appNumber)}</strong></td><td>${esc(a.applicant)}</td><td>${esc(a.title)}</td><td>${dateLabel(a)}</td>
@@ -64113,16 +64624,21 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   function detailRow(label, val){ return `<div class="detail-row"><span class="detail-label">${esc(label)}</span><span class="detail-value">${val || '—'}</span></div>`; }
 
   function openApp(appNumber){
-    hlthActiveAppNumber = appNumber;
+    hlthActiveAppNumber = appNumber; hlthReassignApp = null;
     const a = hlthApps.find(x => x.appNumber === appNumber);
-    if(isInspector()){
+    if(mineOnly()){
       const i = hlthInspections[appNumber];
       if(!a || !i || String(i.assignedToId) !== String(hlthCurrentUser.id)){ toast('That application is not assigned to you.'); return; }
     }
+    if(a) hlthAppsView = viewOfState(stateOf(a));
     goPage('appdetail');
     renderDetail();
   }
   window.hlth_openApp = openApp;
+  window.hlth_backToList = function(){
+    const a = hlthApps.find(x => x.appNumber === hlthActiveAppNumber);
+    goPage(appsPageOf(a ? viewOfState(stateOf(a)) : hlthAppsView));
+  };
 
   // ---------------- Writes ----------------
   async function writeInspection(rec){
@@ -64136,7 +64652,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   }
 
   async function assignInspector(){
-    if(!canAssign()){ toast("You don't have permission to assign inspections."); return; }
+    if(!can('inspections.assign')){ toast("You don't have permission to assign inspections."); return; }
     const a = hlthApps.find(x => x.appNumber === hlthActiveAppNumber); if(!a) return;
     const sel = $('hlth_assignSelect'); const uid = sel && sel.value;
     if(!uid){ toast('Choose an inspector first.'); return; }
@@ -64153,7 +64669,10 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     try{ await writeInspection(rec); }
     catch(e){ toast('Could not save the assignment right now. Please try again.'); return; }
     if(window.atdLogAudit) await window.atdLogAudit({ portal: 'hlth', actor: hlthCurrentUser.email, actorRole: hlthCurrentUser.role, action: 'inspection.assigned', details: `${a.appNumber} assigned to ${insp.name}.`, muniId: a.muniId });
+    hlthNotify(null, 'health-assigned', `${hlthCurrentUser.name} assigned ${a.appNumber} (${a.title || a.applicant}) to you for inspection.`, a.appNumber, insp.email);
+    if(prev && prev.assignedToId && String(prev.assignedToId) !== String(insp.id)) hlthNotify(null, 'health-assigned', `${a.appNumber} was reassigned from you to ${insp.name}.`, a.appNumber, prev.assignedToEmail || userEmailById(prev.assignedToId));
     toast('Assigned to ' + insp.name + '.');
+    hlthReassignApp = null;
     renderDetail(); renderApplications();
   }
   window.hlth_assignInspector = assignInspector;
@@ -64190,7 +64709,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const prev = hlthInspections[a.appNumber];
     if(!prev){ showErr('Assign this application to an inspector first.'); return; }
     if(prev.status === 'Passed'){ showErr('This inspection has already passed.'); return; }
-    if(!(canAssign() || String(prev.assignedToId) === String(hlthCurrentUser.id))){ showErr('Only the assigned inspector can record this inspection.'); return; }
+    if(!canRecordOn(prev)){ showErr(can('inspections.record') ? 'Only the assigned inspector can record this inspection.' : "You don't have permission to record inspections."); return; }
     const date = $('hlth_inspectDate').value;
     const resEl = document.querySelector('input[name="hlth_inspectResult"]:checked');
     const note = $('hlth_inspectNote').value.trim();
@@ -64215,6 +64734,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       await writeInspection(rec);
       if(window.atdLogAudit) await window.atdLogAudit({ portal: 'hlth', actor: hlthCurrentUser.email, actorRole: hlthCurrentUser.role, action: 'inspection.recorded', details: `${a.appNumber} inspection ${resEl.value.toLowerCase()} (${date}).`, muniId: a.muniId });
       if(window.atdNotify) window.atdNotify(a.muniId, 'review', 'general', `Health inspection ${resEl.value.toLowerCase()} for application ${a.appNumber}.`, a.appNumber);
+      hlthNotify('inspections.assign', 'health-result', `${hlthCurrentUser.name} recorded ${a.appNumber} as ${resEl.value.toLowerCase()}.`, a.appNumber);
       closeInspectModal();
       toast('Inspection recorded as ' + resEl.value.toLowerCase() + '.');
       renderDetail(); renderApplications();
@@ -64223,6 +64743,34 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     }finally{ btn.disabled = false; }
   }
   window.hlth_saveInspection = saveInspection;
+
+  // ---- Recall a recorded result: back to Assigned so it can be inspected again ----
+  async function recallInspection(){
+    const a = hlthApps.find(x => x.appNumber === hlthActiveAppNumber); if(!a) return;
+    const prev = hlthInspections[a.appNumber];
+    if(!prev || (prev.status !== 'Passed' && prev.status !== 'Failed')){ toast('There is no recorded result to recall.'); return; }
+    if(a.closed){ toast('This application is ' + a.status.toLowerCase() + '. No further inspection is needed.'); return; }
+    if(!canRecordOn(prev)){ toast(can('inspections.record') ? 'Only the assigned inspector can recall this result.' : "You don't have permission to recall inspections."); return; }
+    const was = prev.status;
+    if(!(await window.atdConfirm('Recall the ' + was.toLowerCase() + ' result for ' + a.appNumber + '? The application goes back to Assigned, the recorded result and uploaded form are removed, and a new inspection must be recorded. The recall stays in the activity history.'))) return;
+    try{
+      const rec = Object.assign({}, prev);
+      rec.status = 'Assigned'; rec.result = '';
+      rec.inspectionDate = ''; rec.note = ''; rec.formName = ''; rec.formData = '';
+      rec.recordedAt = ''; rec.recordedById = ''; rec.recordedByName = '';
+      pushHistory(rec, 'recalled', `Recalled the ${was.toLowerCase()} result recorded${prev.inspectionDate ? ' for ' + prev.inspectionDate : ''}${prev.recordedByName ? ' by ' + prev.recordedByName : ''}`);
+      await writeInspection(rec);
+      if(window.atdLogAudit) await window.atdLogAudit({ portal: 'hlth', actor: hlthCurrentUser.email, actorRole: hlthCurrentUser.role, action: 'inspection.recalled', details: `${a.appNumber} ${was.toLowerCase()} result recalled.`, muniId: a.muniId });
+      if(window.atdNotify) window.atdNotify(a.muniId, 'review', 'general', `Health inspection result for application ${a.appNumber} was recalled and is pending a new inspection.`, a.appNumber);
+      hlthNotify('inspections.assign', 'health-result', `${hlthCurrentUser.name} recalled the ${was.toLowerCase()} result for ${a.appNumber}. A new inspection is needed.`, a.appNumber);
+      if(prev.assignedToId && String(prev.assignedToId) !== String(hlthCurrentUser.id)) hlthNotify(null, 'health-result', `The ${was.toLowerCase()} result for ${a.appNumber} was recalled. Please record a new inspection.`, a.appNumber, prev.assignedToEmail || userEmailById(prev.assignedToId));
+      toast('Inspection recalled. Record a new result when ready.');
+      renderDetail(); renderApplications();
+    }catch(e){
+      toast('Could not recall the inspection right now. Please try again.');
+    }
+  }
+  window.hlth_recallInspection = recallInspection;
 
   // ---- View form ----
   function viewForm(appNumber){
@@ -64245,48 +64793,120 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   function myStaff(){ return hlthUsers.filter(u => String(u.agencyId) === String(hlthCurrentBranch.id)); }
   function assignedCount(u){ return Object.values(hlthInspections).filter(i => String(i.assignedToId) === String(u.id) && i.status === 'Assigned').length; }
 
+  function permCount(role){
+    if(role === ROLE_DIRECTOR) return PERM_KEYS.length;
+    const m = (hlthPerms && hlthPerms[role]) || {}; return PERM_KEYS.filter(k => m[k]).length;
+  }
   async function renderUsers(){
     const body = $('hlth_usersBody'); if(!body || !hlthCurrentBranch) return;
     try{ hlthUsers = await window.atdLoadHealthUsers(); }catch(e){}
     await loadApplications();
+    $('hlth_tabRoles').classList.toggle('hidden', !isDirector());
+    $('hlth_userTabs').classList.toggle('hidden', !isDirector());
+    if(!isDirector()) hlthUsersTab('users');
+    renderPermMatrix();
     body.innerHTML = myStaff().map(u => `<tr>
       <td>${esc(u.name)}${u.status !== 'Active' ? ' <span class="badge badge-gray">Suspended</span>' : ''}</td>
-      <td>${esc(u.role)}</td>
+      <td>${esc(u.role)}<div class="cell-sub">${permCount(u.role)} of ${PERM_KEYS.length} permissions</div></td>
       <td>${esc(u.email)}</td>
       <td>${u.role === ROLE_INSPECTOR ? assignedCount(u) + ' open' : '—'}</td>
       <td class="row-actions">
-        ${u.role !== ROLE_DIRECTOR ? `<button class="btn btn-sm" onclick="hlth_openUserModal(${u.id})">Edit</button>
+        ${u.role !== ROLE_DIRECTOR && String(u.id) !== String(hlthCurrentUser.id) ? `<button class="btn btn-sm" onclick="hlth_openUserModal(${u.id})">Edit</button>
         <button class="btn btn-sm" onclick="hlth_toggleUserStatus(${u.id})">${u.status === 'Active' ? 'Suspend' : 'Reactivate'}</button>
-        <button class="btn btn-sm btn-danger" onclick="hlth_deleteUser(${u.id})">Delete</button>` : '<span style="color:var(--text-muted); font-size:12.5px;">Account owner</span>'}
+        <button class="btn btn-sm btn-danger" onclick="hlth_deleteUser(${u.id})">Delete</button>` : u.role !== ROLE_DIRECTOR ? '<span style="color:var(--text-muted); font-size:12.5px;">You</span>' : '<span style="color:var(--text-muted); font-size:12.5px;">Account owner</span>'}
       </td></tr>`).join('');
   }
 
+  // ---- Roles & permissions (Director only) ----
+  let hlthUsersTabName = 'users';
+  function hlthUsersTab(name){
+    if(name === 'roles' && !isDirector()) name = 'users';
+    hlthUsersTabName = name;
+    $('hlth_usersPane').classList.toggle('hidden', name !== 'users');
+    $('hlth_rolesPane').classList.toggle('hidden', name !== 'roles');
+    $('hlth_tabUsers').classList.toggle('active', name === 'users');
+    $('hlth_tabRoles').classList.toggle('active', name === 'roles');
+  }
+  window.hlth_usersTab = hlthUsersTab;
+
+  function renderPermMatrix(){
+    const body = $('hlth_permBody'); if(!body || !hlthPerms) return;
+    const editable = isDirector();
+    let h = '';
+    PERM_GROUPS.forEach(g => {
+      h += `<tr class="pg"><td colspan="4">${esc(g.group)}</td></tr>`;
+      g.items.forEach(it => {
+        const cell = r => `<td class="pc"><input type="checkbox" id="hlth_perm_${r}_${it.key.replace('.', '_')}" data-role="${r}" data-key="${it.key}" ${hlthPerms[r][it.key] ? 'checked' : ''} ${editable ? '' : 'disabled'} aria-label="${esc(it.label)} for ${r}"></td>`;
+        h += `<tr><td class="pl"><strong>${esc(it.label)}</strong><span>${esc(it.desc)}</span></td>
+          <td class="pc"><input type="checkbox" checked disabled title="The Director always has every permission" aria-label="${esc(it.label)} for Director"></td>${cell('Supervisor')}${cell('Inspector')}</tr>`;
+      });
+    });
+    body.innerHTML = h;
+    $('hlth_permMeta').textContent = hlthPerms.updatedAt ? `Last changed by ${hlthPerms.updatedBy || 'the Director'} on ${String(hlthPerms.updatedAt).slice(0,10)}.` : 'Showing the standard permissions. Nothing has been customised yet.';
+    $('hlth_permError').classList.add('hidden');
+  }
+  function readPermMatrix(){
+    const out = { Supervisor: {}, Inspector: {} };
+    document.querySelectorAll('#hlth_permBody input[data-role]').forEach(cb => { out[cb.dataset.role][cb.dataset.key] = cb.checked; });
+    return out;
+  }
+  async function savePerms(){
+    if(!isDirector()){ toast("Only the Director can change roles and permissions."); return; }
+    const m = readPermMatrix(); const err = $('hlth_permError');
+    const bad = ['Supervisor','Inspector'].filter(r => m[r]['inspections.assign'] && !m[r]['applications.viewAll']);
+    if(bad.length){ err.querySelector('span').textContent = `${bad.join(' and ')} cannot assign inspections without also being able to view all applications.`; err.classList.remove('hidden'); return; }
+    err.classList.add('hidden');
+    const before = hlthPerms; const now = new Date().toISOString();
+    const rec = { roles: m, updatedBy: hlthCurrentUser.name, updatedAt: now };
+    const btn = $('hlth_permSaveBtn'); btn.disabled = true;
+    try{ await window.storage.set(`healthDept:${hlthCurrentBranch.id}:permissions`, JSON.stringify(rec), true); }
+    catch(e){ toast('Could not save permissions right now. Please try again.'); btn.disabled = false; return; }
+    btn.disabled = false;
+    hlthPerms = { Supervisor: m.Supervisor, Inspector: m.Inspector, updatedBy: rec.updatedBy, updatedAt: now };
+    const changes = [];
+    ['Supervisor','Inspector'].forEach(r => PERM_KEYS.forEach(k => { if(!!before[r][k] !== !!m[r][k]){ const it = PERM_GROUPS.reduce((a, g) => a || g.items.find(x => x.key === k), null); changes.push(`${r}: ${m[r][k] ? 'granted' : 'removed'} "${it.label}"`); } }));
+    if(window.atdLogAudit) await window.atdLogAudit({ portal: 'hlth', actor: hlthCurrentUser.email, actorRole: hlthCurrentUser.role, action: 'permissions.update', details: changes.length ? 'Roles & permissions changed. ' + changes.join('; ') + '.' : 'Roles & permissions saved with no changes.', muniId: jurisdictionMuniId() });
+    renderPermMatrix(); renderUsers();
+    toast(changes.length ? 'Permissions saved.' : 'No changes to save.');
+  }
+  window.hlth_savePerms = savePerms;
+  async function resetPerms(){
+    if(!isDirector()) return;
+    const ok = window.atdConfirm ? await window.atdConfirm('Reset Supervisor and Inspector permissions to the standard set? You still need to press Save permissions afterwards.') : true;
+    if(!ok) return;
+    const d = defaultPerms();
+    document.querySelectorAll('#hlth_permBody input[data-role]').forEach(cb => { cb.checked = !!d[cb.dataset.role][cb.dataset.key]; });
+  }
+  window.hlth_resetPerms = resetPerms;
+
   function openUserModal(id){
-    if(!canManageStaff()){ toast("You don't have permission to manage staff accounts."); return; }
+    if(!canManageStaff()){ toast("You don't have permission to manage users."); return; }
     hlthEditingUserId = (typeof id === 'number') ? id : null;
     const u = hlthEditingUserId != null ? hlthUsers.find(x => x.id === hlthEditingUserId) : null;
-    $('hlth_userModalTitle').textContent = u ? 'Edit staff account' : 'Add staff account';
+    $('hlth_userModalTitle').textContent = u ? 'Edit user' : 'Add user';
     $('hlth_userModalSub').textContent = u ? 'Change this person\'s name, email address or role.' : 'Create a login for a Supervisor or Inspector in your department.';
     $('hlth_userName').value = u ? u.name : '';
     $('hlth_userEmail').value = u ? u.email : '';
     $('hlth_userRole').value = u ? u.role : ROLE_SUPERVISOR;
-    $('hlth_userSaveBtn').textContent = u ? 'Save changes' : 'Create account';
+    $('hlth_userSaveBtn').textContent = u ? 'Save changes' : 'Create user';
     $('hlth_userModal').classList.remove('hidden');
   }
   function closeUserModal(){ $('hlth_userModal').classList.add('hidden'); hlthEditingUserId = null; }
   window.hlth_openUserModal = openUserModal;
   window.hlth_closeUserModal = closeUserModal;
+  
 
   async function saveUser(){
-    if(!canManageStaff()){ toast("You don't have permission to manage staff accounts."); return; }
+    if(!canManageStaff()){ toast("You don't have permission to manage users."); return; }
     const name = $('hlth_userName').value.trim().replace(/\s+/g, ' ');
     const email = $('hlth_userEmail').value.trim().toLowerCase();
     const role = $('hlth_userRole').value;
     if(!name || !email){ toast('Please enter a name and email.'); return; }
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ toast('Please enter a valid email address.'); return; }
     if(role !== ROLE_SUPERVISOR && role !== ROLE_INSPECTOR){ toast('Choose Supervisor or Inspector.'); return; }
+    if(!canManageStaff()){ toast("You don't have permission to manage users."); return; }
     const editing = hlthEditingUserId != null ? hlthUsers.find(x => x.id === hlthEditingUserId) : null;
-    if(hlthUsers.some(x => (!editing || x.id !== editing.id) && String(x.email || '').toLowerCase() === email)){ toast('Another staff account already uses that email.'); return; }
+    if(hlthUsers.some(x => (!editing || x.id !== editing.id) && String(x.email || '').toLowerCase() === email)){ toast('Another user already uses that email.'); return; }
     let record, before = null;
     if(editing){
       before = { name: editing.name, email: editing.email, role: editing.role };
@@ -64312,18 +64932,18 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       window.ATDBackend.inviteStaff({ email, role: 'hlth', agency_id: String(hlthCurrentBranch.id), display_name: name, permissions: { healthRole: role } }).catch(() => {});
     }
     if(window.atdLogAudit){
-      const details = editing ? `Edited staff account ${before.email}: ` + [before.name !== name && `name "${before.name}" -> "${name}"`, before.email !== email && `email ${before.email} -> ${email}`, before.role !== role && `role ${before.role} -> ${role}`].filter(Boolean).join('; ')
+      const details = editing ? `Edited user ${before.email}: ` + [before.name !== name && `name "${before.name}" -> "${name}"`, before.email !== email && `email ${before.email} -> ${email}`, before.role !== role && `role ${before.role} -> ${role}`].filter(Boolean).join('; ')
         : `Created ${role} account for ${name} (${email}).`;
       await window.atdLogAudit({ portal: 'hlth', actor: hlthCurrentUser.email, actorRole: hlthCurrentUser.role, action: editing ? 'user.edit' : 'user.create', details, muniId: jurisdictionMuniId() });
     }
     closeUserModal(); renderUsers();
-    toast(editing ? 'Staff account updated.' : 'Staff account created.');
+    toast(editing ? 'User updated.' : 'User created.');
   }
   window.hlth_saveUser = saveUser;
 
   async function toggleUserStatus(id){
     if(!canManageStaff()) return;
-    const u = hlthUsers.find(x => x.id === id); if(!u || u.role === ROLE_DIRECTOR) return;
+    const u = hlthUsers.find(x => x.id === id); if(!u || u.role === ROLE_DIRECTOR || String(u.id) === String(hlthCurrentUser.id)) return;
     u.status = u.status === 'Active' ? 'Suspended' : 'Active';
     await window.atdSaveHealthUser(u);
     if(window.atdLogAudit) await window.atdLogAudit({ portal: 'hlth', actor: hlthCurrentUser.email, actorRole: hlthCurrentUser.role, action: 'user.status', details: `${u.status === 'Active' ? 'Reactivated' : 'Suspended'} ${u.email}.`, muniId: jurisdictionMuniId() });
@@ -64334,9 +64954,9 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
 
   async function deleteUser(id){
     if(!canManageStaff()) return;
-    const u = hlthUsers.find(x => x.id === id); if(!u || u.role === ROLE_DIRECTOR) return;
+    const u = hlthUsers.find(x => x.id === id); if(!u || u.role === ROLE_DIRECTOR || String(u.id) === String(hlthCurrentUser.id)) return;
     const open = assignedCount(u);
-    const msg = `Delete ${u.name}'s account?` + (open ? ` They have ${open} open inspection(s); those will go back to awaiting assignment.` : '') + ' This cannot be undone.';
+    const msg = `Delete ${u.name}'s login?` + (open ? ` They have ${open} open inspection(s); those will go back to awaiting assignment.` : '') + ' This cannot be undone.';
     const ok = window.atdConfirm ? await window.atdConfirm(msg) : window.confirm(msg);
     if(!ok) return;
     await window.atdDeleteHealthUser(u.agencyId, u.id);
@@ -64349,9 +64969,9 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
         try{ await writeInspection(rec); }catch(e){}
       }
     }
-    if(window.atdLogAudit) await window.atdLogAudit({ portal: 'hlth', actor: hlthCurrentUser.email, actorRole: hlthCurrentUser.role, action: 'user.delete', details: `Deleted staff account ${u.name} (${u.email}).`, muniId: jurisdictionMuniId() });
+    if(window.atdLogAudit) await window.atdLogAudit({ portal: 'hlth', actor: hlthCurrentUser.email, actorRole: hlthCurrentUser.role, action: 'user.delete', details: `Deleted user ${u.name} (${u.email}).`, muniId: jurisdictionMuniId() });
     renderUsers();
-    toast('Staff account deleted.');
+    toast('User deleted.');
   }
   window.hlth_deleteUser = deleteUser;
 
@@ -64434,7 +65054,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   // Director / Supervisor sessions keep the stored flag in step with the rules so the Municipal officer sees it.
   let hlthSyncing = false;
   async function syncMonitoring(){
-    if(hlthSyncing || !hlthCurrentUser || isInspector()) return;
+    if(hlthSyncing || !hlthCurrentUser || mineOnly()) return;
     hlthSyncing = true;
     try{
       for(const a of hlthApps){
@@ -64449,7 +65069,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   }
 
   async function toggleMonitoring(checked){
-    if(!canAssign()){ toast("You don't have permission to change the monitoring flag."); return; }
+    if(!can('monitoring.toggle')){ toast("You don't have permission to change the monitoring flag."); return; }
     const a = hlthApps.find(x => x.appNumber === hlthActiveAppNumber); if(!a) return;
     const rec = ensureRec(a);
     const auto = monitoringReasons(a).length > 0;
@@ -64467,9 +65087,12 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     }
     try{ await writeInspection(rec); }catch(e){ toast('Could not save that change right now.'); renderDetail(); return; }
     audit('monitoring.' + (checked ? 'flagged' : 'cleared'), `${a.appNumber}: Enhanced Health Monitoring ${checked ? 'required' : 'flag removed'}.`, a);
+    if(checked && rec.assignedToId) hlthNotify(null, 'health-monitoring', `${a.appNumber} now needs an event-day monitoring visit.`, a.appNumber, rec.assignedToEmail || userEmailById(rec.assignedToId));
     renderDetail(); renderApplications();
   }
   window.hlth_toggleMonitoring = toggleMonitoring;
+  window.hlth_startReassign = function(){ if(!can('inspections.assign')) return; hlthReassignApp = hlthActiveAppNumber; renderDetail(); };
+  window.hlth_cancelReassign = function(){ hlthReassignApp = null; renderDetail(); };
 
   // ---- Event-day monitoring visit ----
   function openMonModal(){
@@ -64497,7 +65120,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const prev = hlthInspections[a.appNumber];
     if(!prev || !prev.assignedToId){ showErr('Assign this application to an inspector first.'); return; }
     if(!computeMonitoring(a, prev).required){ showErr('This application is not flagged for Enhanced Health Monitoring.'); return; }
-    if(!(canAssign() || String(prev.assignedToId) === String(hlthCurrentUser.id))){ showErr('Only the assigned inspector can record this visit.'); return; }
+    if(!canVisitOn(prev)){ showErr(can('monitoring.visit') ? 'Only the assigned inspector can record this visit.' : "You don't have permission to record monitoring visits."); return; }
     if(prev.monitoring && prev.monitoring.visit){ showErr('A monitoring visit is already recorded.'); return; }
     const date = $('hlth_monDate').value, time = $('hlth_monTime').value;
     const resEl = document.querySelector('input[name="hlth_monResult"]:checked');
@@ -64518,13 +65141,14 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     catch(e){ showErr('Could not save the visit right now. Please try again.'); btn.disabled = false; return; }
     btn.disabled = false;
     await audit('monitoring.visit', `${a.appNumber} monitoring visit ${date} ${time}: ${resEl.value}.`, a);
+    hlthNotify('monitoring.toggle', 'health-visit', `${hlthCurrentUser.name} recorded the event-day visit for ${a.appNumber}: ${resEl.value.toLowerCase()}.`, a.appNumber);
     if(window.atdNotify) window.atdNotify(a.muniId, 'review', 'general', `Enhanced Health Monitoring visit recorded for application ${a.appNumber}: ${resEl.value.toLowerCase()}.`, a.appNumber);
     closeMonModal(); toast('Monitoring visit recorded.'); renderDetail(); renderApplications();
   }
   window.hlth_saveMonVisit = saveMonVisit;
 
   async function undoMonVisit(){
-    if(!canAssign()) return;
+    if(!can('monitoring.toggle')) return;
     const a = hlthApps.find(x => x.appNumber === hlthActiveAppNumber); if(!a) return;
     const prev = hlthInspections[a.appNumber]; if(!prev || !prev.monitoring || !prev.monitoring.visit) return;
     const ok = window.atdConfirm ? await window.atdConfirm('Remove the recorded monitoring visit for ' + a.appNumber + '? The inspector will need to record it again.') : window.confirm('Remove the recorded monitoring visit?');
@@ -64581,9 +65205,10 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     // mode: 'app' (flag or request from the open application) or 'manual' (Watch list page)
     const a = mode === 'app' ? hlthApps.find(x => x.appNumber === hlthActiveAppNumber) : null;
     if(mode === 'app' && !a) return;
-    if(mode === 'manual' && !canAssign()){ toast("You don't have permission to add to the watch list."); return; }
+    if(mode === 'manual' && !can('flags.direct')){ toast("You don't have permission to add to the watch list."); return; }
+    const direct = can('flags.direct');
+    if(!direct && !can('flags.request')){ toast("You don't have permission to request a flag."); return; }
     hlthFlagCtx = { mode, appNumber: a ? a.appNumber : null };
-    const direct = canAssign();
     $('hlth_flagTitle').textContent = direct ? 'Add to the Health watch list' : 'Request a watch list flag';
     $('hlth_flagSub').textContent = direct
       ? 'Once flagged, any new application this person is named on is rejected automatically across Atendify, with a message naming your department.'
@@ -64622,7 +65247,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     if(reason.length < 5){ showErr('Give a reason for the flag.'); return; }
     const btn = $('hlth_flagSaveBtn'); btn.disabled = true;
     try{
-      if(canAssign()){
+      if(can('flags.direct')){
         const r = await addWatch({ trn: subj.trn, type: subj.type, fullName: subj.name, reason, appNumber: a ? a.appNumber : '' });
         if(r.already){ showErr(`${subj.name} is already on the Health watch list.`); return; }
         if(a){ const rec = ensureRec(a); pushHistory(rec, 'watchlist', `${subj.name} (${subj.type}) added to the Health watch list.`); await writeInspection(rec); }
@@ -64639,6 +65264,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
         pushHistory(rec, 'watchlist', `Requested a watch list flag for ${subj.name} (${subj.type}).`);
         await writeInspection(rec);
         await audit('watchlist.request', `${a.appNumber}: flag requested for ${subj.name}.`, a);
+        hlthNotify('flags.decide', 'health-flag-request', `${hlthCurrentUser.name} asked to flag ${subj.name} (${a.appNumber}).`, a.appNumber);
         toast('Request sent to your Supervisor.');
       }
       closeFlagModal();
@@ -64655,7 +65281,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     return out.sort((x, y) => String(x.requestedAt).localeCompare(String(y.requestedAt)));
   }
   async function acceptRequest(appNumber, id){
-    if(!canAssign()) return;
+    if(!can('flags.decide')) return;
     const prev = hlthInspections[appNumber]; const q = prev && (prev.flagRequests || []).find(x => x.id === id);
     if(!q || q.status !== 'Pending') return;
     let res;
@@ -64665,13 +65291,14 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     rec.flagRequests = rec.flagRequests.map(x => x.id === id ? Object.assign({}, x, { status: 'Accepted', decidedBy: hlthCurrentUser.name, decidedAt: new Date().toISOString() }) : x);
     pushHistory(rec, 'watchlist', `Flag request for ${q.name} accepted${res.already ? ' (already on the list)' : ''}.`);
     try{ await writeInspection(rec); }catch(e){}
+    hlthNotify(null, 'health-flag-decision', `Your request to flag ${q.name} (${appNumber}) was accepted.`, appNumber, userEmailById(q.requestedById));
     toast(`${q.name} added to the watch list.`);
     renderWatchlist(); if(!$('hlth_page-appdetail').classList.contains('hidden')) renderDetail();
   }
   window.hlth_acceptRequest = acceptRequest;
 
   function openDecline(appNumber, id){
-    if(!canAssign()) return;
+    if(!can('flags.decide')) return;
     hlthDeclineCtx = { appNumber, id };
     const q = ((hlthInspections[appNumber] || {}).flagRequests || []).find(x => x.id === id);
     $('hlth_declineSub').textContent = q ? `Declining the request to flag ${q.name}. ${q.requestedBy} will see your reason.` : '';
@@ -64681,7 +65308,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   function closeDecline(){ $('hlth_declineModal').classList.add('hidden'); hlthDeclineCtx = null; }
   window.hlth_openDecline = openDecline; window.hlth_closeDecline = closeDecline;
   async function confirmDecline(){
-    if(!hlthDeclineCtx) return;
+    if(!hlthDeclineCtx || !can('flags.decide')) return;
     const reason = $('hlth_declineReason').value.trim();
     if(reason.length < 3){ $('hlth_declineError').textContent = 'Give a reason for declining.'; $('hlth_declineError').classList.remove('hidden'); return; }
     const { appNumber, id } = hlthDeclineCtx;
@@ -64691,12 +65318,13 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     pushHistory(rec, 'watchlist', `Flag request for ${q.name} declined: ${reason}`);
     try{ await writeInspection(rec); }catch(e){ toast('Could not save that right now.'); return; }
     await audit('watchlist.declined', `${appNumber}: flag request for ${q.name} declined.`, null);
+    hlthNotify(null, 'health-flag-decision', `Your request to flag ${q.name} (${appNumber}) was declined: ${reason}`, appNumber, userEmailById(q.requestedById));
     closeDecline(); toast('Request declined.'); renderWatchlist(); if(!$('hlth_page-appdetail').classList.contains('hidden')) renderDetail();
   }
   window.hlth_confirmDecline = confirmDecline;
 
   async function setWatchStatus(trn, status){
-    if(!canAssign()) return;
+    if(!can('flags.direct')) return;
     const w = hlthWatch.find(x => x.trn === trn); if(!w) return;
     const ok = status === 'Cleared' ? (window.atdConfirm ? await window.atdConfirm(`Remove ${w.fullName} from the Health watch list? New applications naming them will no longer be flagged.`) : window.confirm('Remove from the watch list?')) : true;
     if(!ok) return;
@@ -64713,7 +65341,8 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   function renderWatchlist(){
     if(!hlthCurrentUser || !$('hlth_watchBody')) return;
     const reqs = pendingRequests();
-    $('hlth_watchReqPanel').classList.toggle('hidden', !reqs.length);
+    $('hlth_watchReqPanel').classList.toggle('hidden', !reqs.length || !can('flags.decide'));
+    const addBtn = document.querySelector('#hlth_page-watchlist button[onclick="hlth_openFlagModal(\'manual\')"]'); if(addBtn) addBtn.classList.toggle('hidden', !can('flags.direct'));
     $('hlth_watchReqBody').innerHTML = reqs.map(q => `<tr>
       <td><strong>${esc(q.name)}</strong><div class="cell-sub">${esc(q.type)} · TRN ${esc(fmtTrn(q.trn))}</div></td>
       <td><a href="#" onclick="hlth_openApp('${esc(q.appNumber)}'); return false;">${esc(q.appNumber)}</a></td>
@@ -64729,7 +65358,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       <td style="text-transform:none; max-width:320px;">${esc(w.reason)}</td>
       <td>${esc(w.flaggedBy)}${w.requestedBy && w.requestedBy !== w.flaggedBy ? `<div class="cell-sub">requested by ${esc(w.requestedBy)}</div>` : ''}<div class="cell-sub">${esc(w.flaggedDate || '')}</div></td>
       <td>${w.status === 'Active' ? '<span class="badge badge-red">Flagged</span>' : `<span class="badge badge-gray">Cleared</span><div class="cell-sub">${esc(w.clearedBy || '')} ${esc(w.clearedDate || '')}</div>`}</td>
-      <td class="row-actions">${w.status === 'Active' ? `<button class="btn btn-sm" onclick="hlth_setWatchStatus('${esc(w.trn)}','Cleared')">Remove</button>` : `<button class="btn btn-sm" onclick="hlth_setWatchStatus('${esc(w.trn)}','Active')">Flag again</button>`}</td></tr>`).join('')
+      <td class="row-actions">${!can('flags.direct') ? '' : w.status === 'Active' ? `<button class="btn btn-sm" onclick="hlth_setWatchStatus('${esc(w.trn)}','Cleared')">Remove</button>` : `<button class="btn btn-sm" onclick="hlth_setWatchStatus('${esc(w.trn)}','Active')">Flag again</button>`}</td></tr>`).join('')
       : `<tr><td colspan="6"><div class="empty-state" style="padding:20px 0;">${q ? 'No one matches that search.' : 'No one is on the Health watch list.'}</div></td></tr>`;
   }
   window.hlth_renderWatchlist = renderWatchlist;
@@ -64795,7 +65424,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
 
   // ---- Settings page (Director) ----
   function renderSettings(){
-    if(!isDirector() || !$('hlth_slaAssignHours')) return;
+    if(!can('settings.manage') || !$('hlth_slaAssignHours')) return;
     const st = hlthSettings || defaultSettings();
     $('hlth_slaAssignOn').checked = !!st.sla.assign.enabled; $('hlth_slaAssignHours').value = st.sla.assign.hours;
     $('hlth_slaInspectOn').checked = !!st.sla.inspect.enabled; $('hlth_slaInspectDays').value = st.sla.inspect.days;
@@ -64818,7 +65447,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     await window.storage.set(`healthDept:${hlthCurrentBranch.id}:settings`, JSON.stringify({ monitoring: hlthSettings.monitoring, sla: hlthSettings.sla, updatedBy: hlthCurrentUser.name, updatedAt: new Date().toISOString() }), true);
   }
   async function saveMonSettings(){
-    if(!isDirector()) return;
+    if(!can('settings.manage')) return;
     const thr = parseInt($('hlth_monPatronsThr').value, 10);
     const pOn = $('hlth_monPatronsOn').checked;
     if(pOn && (isNaN(thr) || thr < 1 || thr > 1000000)){ toast('Enter a patron threshold of 1 or more.'); return; }
@@ -64830,7 +65459,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   }
   window.hlth_saveMonSettings = saveMonSettings;
   async function saveSlaSettings(){
-    if(!isDirector()) return;
+    if(!can('settings.manage')) return;
     const num = id => parseInt($(id).value, 10);
     const h = num('hlth_slaAssignHours'), d1 = num('hlth_slaInspectDays'), d2 = num('hlth_slaMonitorDays');
     const aOn = $('hlth_slaAssignOn').checked, iOn = $('hlth_slaInspectOn').checked, mOn = $('hlth_slaMonitorOn').checked;
@@ -64853,7 +65482,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       : '<tr><td colspan="5"><div class="empty-state" style="padding:16px 0;">No venues are listed yet.</div></td></tr>';
   }
   async function addVenue(){
-    if(!isDirector()) return;
+    if(!can('settings.manage')) return;
     const err = $('hlth_venueError'); const fail = m => { err.textContent = m; err.classList.remove('hidden'); };
     err.classList.add('hidden');
     const name = $('hlth_venueName').value.trim().replace(/\s+/g, ' ');
@@ -64870,7 +65499,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     syncMonitoring();
   }
   async function removeVenue(id){
-    if(!isDirector()) return;
+    if(!can('settings.manage')) return;
     const v = hlthVenues.find(x => String(x.id) === String(id)); if(!v) return;
     const next = hlthVenues.filter(x => x !== v);
     try{ await window.storage.set(`healthDept:${hlthCurrentBranch.id}:venues`, JSON.stringify({ venues: next }), true); }catch(e){ toast('Could not save the venue list right now.'); return; }
@@ -64908,20 +65537,28 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   // ---------------- Official Use cards ----------------
   function inspectionCardHtml(a){
     const i = hlthInspections[a.appNumber]; const s = stateOf(a);
-    const mine = i && hlthCurrentUser && String(i.assignedToId) === String(hlthCurrentUser.id);
-    const canRecord = !a.closed && s !== 'passed' && s !== 'unassigned' && (mine || canAssign());
-    const canAssignNow = canAssign() && s !== 'passed' && !a.closed;
-    const insList = inspectors();
-    const assignCtl = canAssignNow ? `
+    const canRecord = !a.closed && s !== 'passed' && s !== 'unassigned' && canRecordOn(i);
+    const canAssignNow = can('inspections.assign') && s !== 'passed' && !a.closed;
+    const hasAssignee = !!(i && i.assignedToId);
+    const reassigning = hasAssignee && hlthReassignApp === a.appNumber;
+    // Once assigned, the dropdown and Assign button go away; Reassign brings the list back.
+    const showPicker = canAssignNow && (!hasAssignee || reassigning);
+    const insList = inspectors().filter(u => !(reassigning && i && String(i.assignedToId) === String(u.id)));
+    const assignCtl = showPicker ? `
       <div class="field-group" style="max-width:360px; margin-top:12px;">
-        <label for="hlth_assignSelect">${i && i.assignedToId ? 'Reassign to' : 'Assign to an inspector'}</label>
+        <label for="hlth_assignSelect">${reassigning ? 'Reassign to' : 'Assign to an inspector'}</label>
         <select id="hlth_assignSelect">
           <option value="">Choose an inspector</option>
-          ${insList.map(u => `<option value="${esc(u.id)}" ${i && String(i.assignedToId) === String(u.id) ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}
+          ${insList.map(u => `<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('')}
         </select>
-        ${insList.length ? '' : '<div class="field-hint" style="font-size:12.5px; color:var(--text-muted); margin-top:4px;">No inspectors yet. ' + (isDirector() ? 'Add one from the Staff page.' : 'Ask your Director to add one.') + '</div>'}
+        ${insList.length ? '' : '<div class="field-hint" style="font-size:12.5px; color:var(--text-muted); margin-top:4px;">No other inspectors yet. ' + (canManageStaff() ? 'Add one from the Users &amp; Roles page.' : 'Ask your Director to add one.') + '</div>'}
       </div>
-      <div class="btn-row" style="justify-content:flex-start;"><button class="btn btn-primary btn-sm" onclick="hlth_assignInspector()">${i && i.assignedToId ? 'Save assignment' : 'Assign'}</button></div>` : '';
+      <div class="btn-row" style="justify-content:flex-start;"><button class="btn btn-primary btn-sm" onclick="hlth_assignInspector()">${reassigning ? 'Save reassignment' : 'Assign'}</button>${reassigning ? ' <button class="btn btn-sm" onclick="hlth_cancelReassign()">Cancel</button>' : ''}</div>` : '';
+    const actionBtns = [];
+    if(canAssignNow && hasAssignee && !reassigning) actionBtns.push(`<button class="btn" onclick="hlth_startReassign()">Reassign</button>`);
+    if(canRecord && !reassigning) actionBtns.push(`<button class="btn btn-primary" onclick="hlth_openInspectModal()">${s === 'failed' ? 'Record a new inspection' : 'Record inspection'}</button>`);
+    const canRecall = !a.closed && (s === 'passed' || s === 'failed') && canRecordOn(i);
+    if(canRecall) actionBtns.push(`<button class="btn" onclick="hlth_recallInspection()">Recall inspection</button>`);
     const resultBlock = i && (i.status === 'Passed' || i.status === 'Failed') ? `
       <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--border);">
         ${detailRow('Result', i.status === 'Passed' ? '<span class="badge badge-green">Passed</span>' : '<span class="badge badge-red">Failed</span>')}
@@ -64935,16 +65572,15 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       ${a.closed ? `<div class="status-banner warn"><span>This application is ${esc(a.status.toLowerCase())}. No further inspection is needed.</span></div>` : ''}
       ${i && i.assignedToId ? detailRow('Assigned to', `${esc(i.assignedToName)}${i.assignedAt ? ` <span class="cell-sub" style="display:inline;">on ${esc(i.assignedAt.slice(0,10))}${i.assignedByName ? ' by ' + esc(i.assignedByName) : ''}</span>` : ''}`) : '<p class="col-desc">This application has not been assigned to an inspector yet.</p>'}
       ${assignCtl}
-      ${canRecord ? `<div class="btn-row" style="justify-content:flex-start; margin-top:14px;"><button class="btn btn-primary" onclick="hlth_openInspectModal()">${s === 'failed' ? 'Record a new inspection' : 'Record inspection'}</button></div>` : ''}
+      ${actionBtns.length ? `<div class="btn-row" style="justify-content:flex-start; gap:10px; flex-wrap:wrap; margin-top:14px;">${actionBtns.join('')}</div>` : ''}
       ${resultBlock}</div>`;
   }
 
   function monitoringCardHtml(a){
     if(!monitoringApplies(a)) return '';
     const i = hlthInspections[a.appNumber]; const c = monitoringOf(a); const v = c.visit;
-    const canFlag = canAssign() && !a.closed;
-    const mine = i && hlthCurrentUser && String(i.assignedToId) === String(hlthCurrentUser.id);
-    const canVisit = c.required && !v && i && i.assignedToId && (mine || canAssign());
+    const canFlag = can('monitoring.toggle') && !a.closed;
+    const canVisit = c.required && !v && i && i.assignedToId && canVisitOn(i);
     const badge = v ? '<span class="badge badge-green" style="margin-left:8px; font-size:11px;">Visit recorded</span>' : c.required ? '<span class="badge badge-red" style="margin-left:8px; font-size:11px;">Required</span>' : '';
     let h = `<div class="official-card" id="hlth_monCard"><h4>Enhanced Health Monitoring${badge}</h4>
       <p class="col-desc">Large or listed events need an extra inspector visit on the day of the event, besides the inspection beforehand.</p>
@@ -64958,7 +65594,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
         h += `<div class="status-banner warn" style="margin-top:6px;"><span>${why} An inspector must record a visit made on the day of the event (${dateLabel(a)}). The Municipal Corporation can see this flag.</span></div>`;
       } else {
         h += `<div class="status-banner ${v.result === 'Satisfactory' ? 'good' : 'bad'}" style="margin-top:6px;"><span>Event-day visit on <strong>${esc(v.date)} at ${esc(v.time)}</strong>: <strong>${esc(v.result)}</strong>. Recorded by ${esc(v.recordedBy || 'an inspector')}${v.recordedAt ? ' on ' + esc(v.recordedAt.slice(0,16).replace('T', ', ')) : ''}.${v.note ? ' Note: ' + esc(v.note) : ''}</span></div>`;
-        if(canAssign()) h += `<div class="btn-row" style="justify-content:flex-start; margin-top:10px;"><button class="btn btn-sm" onclick="hlth_undoMonVisit()">Remove visit record</button></div>`;
+        if(can('monitoring.toggle')) h += `<div class="btn-row" style="justify-content:flex-start; margin-top:10px;"><button class="btn btn-sm" onclick="hlth_undoMonVisit()">Remove visit record</button></div>`;
       }
       if(canVisit) h += `<div class="btn-row" style="justify-content:flex-start; margin-top:12px;"><button class="btn btn-primary" onclick="hlth_openMonModal()">Record event-day visit</button></div>`;
       else if(!v && !(i && i.assignedToId)) h += '<p style="font-size:12.5px; color:var(--text-muted); margin:10px 0 0;">Assign an inspector above; they will record the visit here.</p>';
@@ -64975,18 +65611,18 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const subs = appSubjects(a);
     const reqs = ((i && i.flagRequests) || []);
     let h = `<div class="official-card" id="hlth_flagCard"><h4>Flag applicant</h4>
-      <p class="col-desc">${canAssign() ? 'Add the applicant or a company director to the Health watch list. New applications naming them are rejected automatically.' : 'Ask your Supervisor to add the applicant or a company director to the Health watch list.'}</p>`;
+      <p class="col-desc">${can('flags.direct') ? 'Add the applicant or a company director to the Health watch list. New applications naming them are rejected automatically.' : can('flags.request') ? 'Ask your Supervisor to add the applicant or a company director to the Health watch list.' : 'You do not have permission to flag applicants.'}</p>`;
     subs.filter(sj => sj.trn && watchFor(sj.trn)).forEach(sj => { const w = watchFor(sj.trn); h += `<div class="status-banner bad"><span><strong>${esc(sj.name)}</strong> (${esc(sj.type)}) is on the Health watch list. Flagged by ${esc(w.flaggedBy)}${w.flaggedDate ? ' on ' + esc(w.flaggedDate) : ''}: ${esc(w.reason)}</span></div>`; });
     reqs.forEach(q => {
       const cls = q.status === 'Pending' ? 'info' : q.status === 'Accepted' ? 'good' : 'warn';
       h += `<div class="status-banner ${cls}"><span>Request to flag <strong>${esc(q.name)}</strong>: ${esc(q.status)}${q.status === 'Declined' && q.declineReason ? ' — ' + esc(q.declineReason) : ''}<span style="display:block; font-weight:400;">Requested by ${esc(q.requestedBy)} on ${esc((q.requestedAt || '').slice(0,10))}: ${esc(q.reason)}</span></span></div>`;
-      if(q.status === 'Pending' && canAssign()) h += `<div class="btn-row" style="justify-content:flex-start; margin:-6px 0 12px;"><button class="btn btn-sm btn-primary" onclick="hlth_acceptRequest('${esc(a.appNumber)}','${esc(q.id)}')">Accept</button> <button class="btn btn-sm" onclick="hlth_openDecline('${esc(a.appNumber)}','${esc(q.id)}')">Decline</button></div>`;
+      if(q.status === 'Pending' && can('flags.decide')) h += `<div class="btn-row" style="justify-content:flex-start; margin:-6px 0 12px;"><button class="btn btn-sm btn-primary" onclick="hlth_acceptRequest('${esc(a.appNumber)}','${esc(q.id)}')">Accept</button> <button class="btn btn-sm" onclick="hlth_openDecline('${esc(a.appNumber)}','${esc(q.id)}')">Decline</button></div>`;
     });
-    const allowed = canAssign() || (i && i.assignedToId && String(i.assignedToId) === String(hlthCurrentUser.id));
+    const allowed = can('flags.direct') || (can('flags.request') && (isMine(i) || !mineOnly()));
     if(!subs.some(sj => sj.trn)){
       h += '<p style="font-size:12.5px; color:var(--text-muted); margin:0;">No TRN is on file for this applicant, so they cannot be flagged from here.</p>';
     } else if(allowed && subs.some(sj => sj.trn && !watchFor(sj.trn))){
-      h += `<div class="btn-row" style="justify-content:flex-start;"><button class="btn ${canAssign() ? 'btn-danger' : ''}" onclick="hlth_openFlagModal('app')">${canAssign() ? 'Flag a person…' : 'Request a flag…'}</button></div>`;
+      h += `<div class="btn-row" style="justify-content:flex-start;"><button class="btn ${can('flags.direct') ? 'btn-danger' : ''}" onclick="hlth_openFlagModal('app')">${can('flags.direct') ? 'Flag a person…' : 'Request a flag…'}</button></div>`;
     }
     return h + '</div>';
   }
