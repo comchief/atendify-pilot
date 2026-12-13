@@ -7173,6 +7173,16 @@
     });
   };
 
+  // ---- Newest-first ordering for application lists ----
+  // Application numbers count up (POA-042026-01, -02, ...). Lists show the highest number first, so the
+  // newest application is on top no matter when it was last opened or edited. Numbers are compared as
+  // numbers (so 10 comes before 9); the submitted date only breaks a tie or fills in a missing number.
+  window.atdAppNoDesc = function(a, b){ return String(b == null ? '' : b).localeCompare(String(a == null ? '' : a), undefined, { numeric: true }); };
+  window.atdRecNo = function(rec, key){ rec = rec || {}; return rec.manualCode || rec.jcfAppNumber || rec.jfbAppNumber || rec.appNumber || key || ''; };
+  window.atdNewestFirst = function(noA, dateA, noB, dateB){
+    return window.atdAppNoDesc(noA, noB) || String(dateB || '').localeCompare(String(dateA || ''));
+  };
+
   // ---- Cross-scope notification helper ----
   // The Municipal officer portal (verifyPayment, setRecommendation, etc.) and
   // the public applicant wizard (submitApp, submitLicenseFeePayment) live in
@@ -9468,7 +9478,7 @@
 <div id="staffHub" class="hidden">
   <button type="button" class="staff-hub-back" onclick="showHub()">&larr; Back to public site</button>
   <img class="hub-logo app-logo-img-hub" alt="Atendify logo">
-  <h1 class="hub-title">Atendify Staff Portal</h1>
+  <h1 class="hub-title">Atendify Officer Portal</h1>
   <p class="hub-sub">Municipal, JCF &amp; Health Department Staff Access Only</p>
   <div class="hub-grid" style="max-width:820px;">
     <div class="hub-card" onclick="showHub('muni'); if(window.muni_refreshLoginRegistry) window.muni_refreshLoginRegistry();">
@@ -19744,9 +19754,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       }
     } catch(e){}
     owned.sort(function(a,b){
-      const da = a.rec.submittedDate || '';
-      const db = b.rec.submittedDate || '';
-      return db.localeCompare(da);
+      return atdNewestFirst(atdRecNo(a.rec, a.key), a.rec.submittedDate, atdRecNo(b.rec, b.key), b.rec.submittedDate);
     });
     return owned;
   }
@@ -21547,7 +21555,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       }
     } catch(e){}
     await jcfd_autoRouteApplications(out);
-    out.sort((a,b) => (b.rec.submittedDate || '').localeCompare(a.rec.submittedDate || ''));
+    out.sort((a,b) => atdNewestFirst(atdRecNo(a.rec, a.key), a.rec.submittedDate, atdRecNo(b.rec, b.key), b.rec.submittedDate));
     return out;
   }
 
@@ -29066,7 +29074,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         } catch(e){}
       }
     } catch(e){}
-    out.sort((a,b) => (b.rec.submittedDate || '').localeCompare(a.rec.submittedDate || ''));
+    out.sort((a,b) => atdNewestFirst(atdRecNo(a.rec, a.key), a.rec.submittedDate, atdRecNo(b.rec, b.key), b.rec.submittedDate));
     return out;
   }
 
@@ -46674,7 +46682,7 @@ window.muni_exportCreditLogCsv = muni_exportCreditLogCsv;
 
 function muni_renderRecentApps(){
   const body = document.getElementById('muni_recentAppsBody');
-  const recent = [...myApplications()].sort((a,b)=> b.submitted.localeCompare(a.submitted)).slice(0,5);
+  const recent = [...myApplications()].sort((a,b)=> atdNewestFirst(a.appNumber, a.submitted, b.appNumber, b.submitted)).slice(0,5);
   if(!recent.length){
     body.innerHTML = `<tr><td colspan="5" class="table-empty">No applications yet.</td></tr>`;
     return;
@@ -47224,7 +47232,7 @@ function muni_renderApplications(){
     const matchesCategory = !currentAppCategory || appCategoryOf(a.status) === currentAppCategory;
     return matchesSearch && matchesStatus && matchesCategory;
   });
-  list.sort((a,b)=> b.submitted.localeCompare(a.submitted));
+  list.sort((a,b)=> atdNewestFirst(a.appNumber, a.submitted, b.appNumber, b.submitted));
 
   // Annual and Special Event applications have different shapes -- see the
   // comment above the two tables in the HTML -- so each is rendered into
@@ -53141,7 +53149,7 @@ async function admin_loadApplications(){
         });
       }catch(e){ /* skip unreadable record */ }
     }
-    out.sort((a,b) => (b.submitted || '').localeCompare(a.submitted || ''));
+    out.sort((a,b) => atdNewestFirst(a.appNumber, a.submitted, b.appNumber, b.submitted));
     applications = out;
   }catch(e){ applications = []; }
 }
@@ -54198,7 +54206,7 @@ function admin_statusBadge(status){
 
 function admin_renderRecentApps(){
   const body = document.getElementById('admin_recentAppsBody');
-  const recent = [...applications].sort((a,b)=> b.submitted.localeCompare(a.submitted)).slice(0,5);
+  const recent = [...applications].sort((a,b)=> atdNewestFirst(a.appNumber, a.submitted, b.appNumber, b.submitted)).slice(0,5);
   if(!recent.length){
     body.innerHTML = `<tr><td colspan="6" class="table-empty">No applications yet.</td></tr>`;
     return;
@@ -54257,7 +54265,7 @@ function admin_renderApplications(){
     const matchesMuni = !agencyFilterVal || String(a.muniId) === agencyFilterVal;
     return matchesSearch && matchesStatus && matchesMuni;
   });
-  list.sort((a,b)=> (b.submitted||'').localeCompare(a.submitted||''));
+  list.sort((a,b)=> atdNewestFirst(a.appNumber, a.submitted, b.appNumber, b.submitted));
 
   if(!list.length){
     atdRenderGrouped('admin_applicationsBody', [], { emptyHtml: `<tr><td colspan="8" class="table-empty">No applications match your filters.</td></tr>` });
@@ -55569,7 +55577,7 @@ function admin_openVenueRegistryModal(id){
 
   const eventsBody = document.getElementById('venueRegistryEventsBody');
   atdGroupReset('venueRegistryEventsBody');
-  atdRenderGrouped('venueRegistryEventsBody', [...events].sort((a,b) => (b.submitted||'').localeCompare(a.submitted||'')), { colspan: 4, emptyHtml: `<tr><td colspan="4" class="table-empty">No previous events on file.</td></tr>`,
+  atdRenderGrouped('venueRegistryEventsBody', [...events].sort((a,b) => atdNewestFirst(a.appNumber, a.submitted, b.appNumber, b.submitted)), { colspan: 4, emptyHtml: `<tr><td colspan="4" class="table-empty">No previous events on file.</td></tr>`,
     groupers: [ { id: 'year', label: 'Year', of: a => atdGrp.year(a.submitted) }, { id: 'status', label: 'Status', of: a => atdGrp.ranked(a.status, atdGrp.APP_STATUS_ORDER) } ],
     rowHtml: a => `
         <tr>
