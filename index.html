@@ -11109,7 +11109,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         </div>
         <div style="overflow-x:auto;">
           <table>
-            <thead><tr><th>Application #</th><th>Applicant</th><th>License type</th><th>Submitted</th><th>Status</th></tr></thead>
+            <thead><tr><th>Application #</th><th>Applicant</th><th>License type</th><th>Event date</th><th>Status</th></tr></thead>
             <tbody id="muni_recentAppsBody"></tbody>
           </table>
         </div>
@@ -11148,6 +11148,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
               <option>Pending Approval</option>
               <option>Approved</option>
               <option>Rejected</option>
+              <option>Expired</option>
             </select>
             <button class="btn btn-sm" id="refreshAppsBtn" onclick="loadSubmittedApplications()">↻ Refresh</button>
           </div>
@@ -11158,6 +11159,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
           <button class="category-tab" data-category="Submitted" onclick="setAppCategory('Submitted')">Submitted <span class="category-tab-count" id="catCountSubmitted">0</span></button>
           <button class="category-tab" data-category="Approved" onclick="setAppCategory('Approved')">Approved <span class="category-tab-count" id="catCountApproved">0</span></button>
           <button class="category-tab" data-category="Rejected" onclick="setAppCategory('Rejected')">Rejected <span class="category-tab-count" id="catCountRejected">0</span></button>
+          <button class="category-tab" data-category="Expired" onclick="setAppCategory('Expired')">Expired <span class="category-tab-count" id="catCountExpired">0</span></button>
         </div>
       </div>
 
@@ -11173,7 +11175,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         <div class="panel-head"><h3 style="font-size:15px; margin:0;">Special Event Applications</h3></div>
         <div style="overflow-x:auto;">
           <table>
-            <thead><tr><th>Application #</th><th>Applicant</th><th>Event</th><th>Submitted</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>Application #</th><th>Applicant</th><th>Event</th><th>Event date</th><th>Status</th><th></th></tr></thead>
             <tbody id="muni_applicationsBodySpecial"></tbody>
           </table>
         </div>
@@ -16616,6 +16618,10 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
           <span>Rejected</span><span class="nav-count" id="hlth_cntRejected"></span>
         </div>
+        <div class="nav-item" data-page="expired" id="hlth_navExpired" onclick="hlth_goPage('expired')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>Expired</span><span class="nav-count" id="hlth_cntExpired"></span>
+        </div>
       </div>
 
       <div class="nav-item" data-page="watchlist" id="hlth_navWatch" onclick="hlth_goPage('watchlist')">
@@ -16958,7 +16964,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       <p class="modal-sub" id="hlth_archiveSub"></p>
       <div style="overflow-x:auto; max-height:420px; overflow-y:auto;">
         <table>
-          <thead><tr><th>Application #</th><th>Applicant</th><th>Event</th><th>Submitted</th><th>Inspector</th><th>Inspection</th></tr></thead>
+          <thead><tr><th>Application #</th><th>Applicant</th><th>Event</th><th>Event date</th><th>Inspector</th><th>Inspection</th></tr></thead>
           <tbody id="hlth_archiveRows"></tbody>
         </table>
       </div>
@@ -17503,7 +17509,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
           <div class="panel-head"><h3 style="font-size:15px; margin:0;">Special Event Applications</h3></div>
           <div style="overflow-x:auto;">
             <table>
-              <thead><tr><th>JCF Application #</th><th>Promoter</th><th>Assigned To</th><th>Status</th><th></th></tr></thead>
+              <thead><tr><th>JCF Application #</th><th>Promoter</th><th>Event date</th><th>Assigned To</th><th>Status</th><th></th></tr></thead>
               <tbody id="jcfd_dashboardSpecialBody"></tbody>
             </table>
           </div>
@@ -17544,6 +17550,13 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
               <input type="text" id="jcfd_appSearch" placeholder="Search promoter/applicant, application #, or tracking code" aria-label="Search promoter/applicant, application #, or tracking code" oninput="jcfd_renderApplicationsDebounced()">
             </div>
           </div>
+          <div class="category-tabs" id="jcfd_appCategoryTabs">
+            <button class="category-tab active" data-category="" onclick="jcfd_setAppCategory('')">All <span class="category-tab-count" id="jcfd_catCountAll">0</span></button>
+            <button class="category-tab" data-category="Submitted" onclick="jcfd_setAppCategory('Submitted')">Submitted <span class="category-tab-count" id="jcfd_catCountSubmitted">0</span></button>
+            <button class="category-tab" data-category="Approved" onclick="jcfd_setAppCategory('Approved')">Approved <span class="category-tab-count" id="jcfd_catCountApproved">0</span></button>
+            <button class="category-tab" data-category="Rejected" onclick="jcfd_setAppCategory('Rejected')">Rejected <span class="category-tab-count" id="jcfd_catCountRejected">0</span></button>
+            <button class="category-tab" data-category="Expired" onclick="jcfd_setAppCategory('Expired')">Expired <span class="category-tab-count" id="jcfd_catCountExpired">0</span></button>
+          </div>
         </div>
         <!-- Special Event and Annual filings have entirely different shapes
              (promoter/venue/event date vs applicant/premises — see
@@ -17554,7 +17567,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
           <div class="panel-head"><h3 style="font-size:15px; margin:0;">Special Event Applications</h3></div>
           <div style="overflow-x:auto;">
             <table>
-              <thead><tr><th>JCF Application #</th><th>Promoter</th><th>Assigned To</th><th>Status</th><th></th></tr></thead>
+              <thead><tr><th>JCF Application #</th><th>Promoter</th><th>Event date</th><th>Assigned To</th><th>Status</th><th></th></tr></thead>
               <tbody id="jcfd_applicationsBodySpecial"></tbody>
             </table>
           </div>
@@ -18531,7 +18544,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
           <div class="panel-head"><h3 style="font-size:15px; margin:0;">Special Event Applications</h3></div>
           <div style="overflow-x:auto;">
             <table>
-              <thead><tr><th>JFB Application #</th><th>Promoter</th><th>Assigned To</th><th>Status</th><th></th></tr></thead>
+              <thead><tr><th>JFB Application #</th><th>Promoter</th><th>Event date</th><th>Assigned To</th><th>Status</th><th></th></tr></thead>
               <tbody id="jfbd_dashboardSpecialBody"></tbody>
             </table>
           </div>
@@ -18556,6 +18569,13 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
               <input type="text" id="jfbd_appSearch" placeholder="Search promoter/applicant, application #, or tracking code" aria-label="Search promoter/applicant, application #, or tracking code" oninput="jfbd_renderApplicationsDebounced()">
             </div>
           </div>
+          <div class="category-tabs" id="jfbd_appCategoryTabs">
+            <button class="category-tab active" data-category="" onclick="jfbd_setAppCategory('')">All <span class="category-tab-count" id="jfbd_catCountAll">0</span></button>
+            <button class="category-tab" data-category="Submitted" onclick="jfbd_setAppCategory('Submitted')">Submitted <span class="category-tab-count" id="jfbd_catCountSubmitted">0</span></button>
+            <button class="category-tab" data-category="Approved" onclick="jfbd_setAppCategory('Approved')">Approved <span class="category-tab-count" id="jfbd_catCountApproved">0</span></button>
+            <button class="category-tab" data-category="Rejected" onclick="jfbd_setAppCategory('Rejected')">Rejected <span class="category-tab-count" id="jfbd_catCountRejected">0</span></button>
+            <button class="category-tab" data-category="Expired" onclick="jfbd_setAppCategory('Expired')">Expired <span class="category-tab-count" id="jfbd_catCountExpired">0</span></button>
+          </div>
         </div>
         <!-- Special Event and Annual filings have entirely different shapes
              (promoter/venue/event date vs applicant/premises — see
@@ -18566,7 +18586,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
           <div class="panel-head"><h3 style="font-size:15px; margin:0;">Special Event Applications</h3></div>
           <div style="overflow-x:auto;">
             <table>
-              <thead><tr><th>JFB Application #</th><th>Promoter</th><th>Assigned To</th><th>Status</th><th></th></tr></thead>
+              <thead><tr><th>JFB Application #</th><th>Promoter</th><th>Event date</th><th>Assigned To</th><th>Status</th><th></th></tr></thead>
               <tbody id="jfbd_applicationsBodySpecial"></tbody>
             </table>
           </div>
@@ -22492,7 +22512,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   const jcfdStatusOf = a => atdGrp.ranked(jcfd_statusBadgeLabel(a.rec), ['Submitted', 'Assigned', 'Processing', 'Under Review', 'Approved', 'Rejected', 'Expired']);
   const jcfdSpecialGroupers = () => [
     { id: 'status', label: 'Status', of: jcfdStatusOf },
-    { id: 'month', label: 'Month', of: a => atdGrp.month(a.rec.submittedDate) },
+    { id: 'month', label: 'Event month', of: a => atdGrp.month(jcfd_eventDays(a.rec)[0] || a.rec.submittedDate) },
     { id: 'officer', label: 'Assigned officer', of: a => atdGrp.plain(a.rec.assignedOfficerName || 'Unassigned') },
     { id: 'venue', label: 'Venue', of: a => atdGrp.plain((a.rec.venueInfo && a.rec.venueInfo.venueName) || 'N/A') }
   ];
@@ -22502,12 +22522,35 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     { id: 'officer', label: 'Assigned officer', of: a => atdGrp.plain(a.rec.assignedOfficerName || 'Unassigned') }
   ];
   const jcfdAppSummary = (items, g, by) => by === 'status' ? '' : atdGrp.statusChips(items, a => a.rec.status || 'Submitted');
+  // Event date for list rows: the one day, or first to last day of a multi-day event.
+  function jcfd_eventDays(rec){
+    const eo = (rec && rec.eventOverview) || {}; const days = [];
+    if(eo.dateOfEvent) days.push(String(eo.dateOfEvent).slice(0, 10));
+    ((rec && rec.eventDays) || []).forEach(d => { if(d && d.date) days.push(String(d.date).slice(0, 10)); });
+    return days.filter(Boolean).sort();
+  }
+  function jcfd_eventDateText(rec){
+    const d = jcfd_eventDays(rec); if(!d.length) return 'N/A';
+    return d[0] === d[d.length - 1] ? d[0] : d[0] + ' to ' + d[d.length - 1];
+  }
+  // Category tabs above the Applications tables (same set the Municipal portal has).
+  let jcfdAppCategory = '';
+  function jcfd_appCategoryOf(rec){
+    const l = jcfd_statusBadgeLabel(rec);
+    return (l === 'Approved' || l === 'Rejected' || l === 'Expired') ? l : 'Submitted';
+  }
+  window.jcfd_setAppCategory = function(c){
+    jcfdAppCategory = c;
+    document.querySelectorAll('#jcfd_appCategoryTabs .category-tab').forEach(b => b.classList.toggle('active', b.dataset.category === c));
+    jcfd_renderApplications();
+  };
   function jcfd_specialAppRowHtml(a, rowDot){
     const eo = a.rec.eventOverview || {};
     const vi = a.rec.venueInfo || {};
     return `<tr>
       <td>${rowDot(jcfd_code(a.rec))}${acctEscapeHtml(jcfd_code(a.rec))}</td>
       <td>${acctEscapeHtml(eo.promoterName || 'N/A')}</td>
+      <td>${acctEscapeHtml(jcfd_eventDateText(a.rec))}</td>
       <td>${acctEscapeHtml(a.rec.assignedOfficerName || 'Unassigned')}</td>
       <td>${jcfd_statusBadge(a.rec)}</td>
       <td><button class="btn btn-sm" onclick="jcfd_openApplication(${atdJs(String(a.key))})">View</button></td>
@@ -22539,8 +22582,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     const specialVisible = visible.filter(a => a.rec.formVariant !== 'Annual');
     const annualVisible = visible.filter(a => a.rec.formVariant === 'Annual');
 
-    atdRenderGrouped('jcfd_dashboardSpecialBody', specialVisible, { colspan: 5, rowHtml: a => jcfd_specialAppRowHtml(a, rowDot), groupers: jcfdSpecialGroupers(), summary: jcfdAppSummary,
-      emptyHtml: `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:20px;">No Special Event applications found.</td></tr>` });
+    atdRenderGrouped('jcfd_dashboardSpecialBody', specialVisible, { colspan: 6, rowHtml: a => jcfd_specialAppRowHtml(a, rowDot), groupers: jcfdSpecialGroupers(), summary: jcfdAppSummary,
+      emptyHtml: `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:20px;">No Special Event applications found.</td></tr>` });
     atdRenderGrouped('jcfd_dashboardAnnualBody', annualVisible, { colspan: 5, rowHtml: a => jcfd_annualAppRowHtml(a, rowDot), groupers: jcfdAnnualGroupers(), summary: jcfdAppSummary,
       emptyHtml: `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:20px;">No Annual applications found.</td></tr>` });
   }
@@ -22568,6 +22611,12 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
           (name || '').toLowerCase().includes(search);
       });
     }
+        // Counts per category (after the search box), then the chosen category narrows the tables.
+    const catEls = { All: 'jcfd_catCountAll', Submitted: 'jcfd_catCountSubmitted', Approved: 'jcfd_catCountApproved', Rejected: 'jcfd_catCountRejected', Expired: 'jcfd_catCountExpired' };
+    const setCnt = (k, n) => { const el = document.getElementById(catEls[k]); if(el) el.textContent = n; };
+    setCnt('All', visible.length);
+    ['Submitted', 'Approved', 'Rejected', 'Expired'].forEach(c => setCnt(c, visible.filter(a => jcfd_appCategoryOf(a.rec) === c).length));
+    if(jcfdAppCategory) visible = visible.filter(a => jcfd_appCategoryOf(a.rec) === jcfdAppCategory);
     document.getElementById('jcfd_appsHeading').textContent =
       jcfdCurrentUser.role === JCFD_ROLE_OFFICER ? (jcfd_myStationId() ? 'Applications for my station' : 'Applications assigned to me') : 'Applications in jurisdiction';
 
@@ -22591,8 +22640,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     const annualVisible = visible.filter(a => a.rec.formVariant === 'Annual');
 
     const isOfficer = jcfdCurrentUser.role === JCFD_ROLE_OFFICER;
-    atdRenderGrouped('jcfd_applicationsBodySpecial', specialVisible, { colspan: 5, rowHtml: a => jcfd_specialAppRowHtml(a, rowDot), groupers: jcfdSpecialGroupers(), summary: jcfdAppSummary,
-      emptyHtml: `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:30px;">${isOfficer ? 'No Special Event applications have been assigned to you yet.' : 'No Special Event applications found for your jurisdiction yet.'}</td></tr>` });
+    atdRenderGrouped('jcfd_applicationsBodySpecial', specialVisible, { colspan: 6, rowHtml: a => jcfd_specialAppRowHtml(a, rowDot), groupers: jcfdSpecialGroupers(), summary: jcfdAppSummary,
+      emptyHtml: `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:30px;">${isOfficer ? 'No Special Event applications have been assigned to you yet.' : 'No Special Event applications found for your jurisdiction yet.'}</td></tr>` });
     atdRenderGrouped('jcfd_applicationsBodyAnnual', annualVisible, { colspan: 5, rowHtml: a => jcfd_annualAppRowHtml(a, rowDot), groupers: jcfdAnnualGroupers(), summary: jcfdAppSummary,
       emptyHtml: `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:30px;">${isOfficer ? 'No Annual applications have been assigned to you yet.' : 'No Annual applications found for your jurisdiction yet.'}</td></tr>` });
   }
@@ -29644,12 +29693,35 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   // the two never drift out of sync. `rowDot` is the same "needs attention"
   // marker function jfbd_renderApplications already built (see its own
   // comment) -- pass a no-op (() => '') to render without it.
+  // Event date for list rows: the one day, or first to last day of a multi-day event.
+  function jfbd_eventDays(rec){
+    const eo = (rec && rec.eventOverview) || {}; const days = [];
+    if(eo.dateOfEvent) days.push(String(eo.dateOfEvent).slice(0, 10));
+    ((rec && rec.eventDays) || []).forEach(d => { if(d && d.date) days.push(String(d.date).slice(0, 10)); });
+    return days.filter(Boolean).sort();
+  }
+  function jfbd_eventDateText(rec){
+    const d = jfbd_eventDays(rec); if(!d.length) return 'N/A';
+    return d[0] === d[d.length - 1] ? d[0] : d[0] + ' to ' + d[d.length - 1];
+  }
+  // Category tabs above the Applications tables (same set the Municipal portal has).
+  let jfbdAppCategory = '';
+  function jfbd_appCategoryOf(rec){
+    const l = jfbd_statusBadgeLabel(rec);
+    return (l === 'Approved' || l === 'Rejected' || l === 'Expired') ? l : 'Submitted';
+  }
+  window.jfbd_setAppCategory = function(c){
+    jfbdAppCategory = c;
+    document.querySelectorAll('#jfbd_appCategoryTabs .category-tab').forEach(b => b.classList.toggle('active', b.dataset.category === c));
+    jfbd_renderApplications();
+  };
   function jfbd_specialAppRowHtml(a, rowDot){
     const eo = a.rec.eventOverview || {};
     const vi = a.rec.venueInfo || {};
     return `<tr>
       <td>${rowDot(a.rec.jfbAppNumber)}${acctEscapeHtml(a.rec.jfbAppNumber)}</td>
       <td>${acctEscapeHtml(eo.promoterName || 'N/A')}</td>
+      <td>${acctEscapeHtml(jfbd_eventDateText(a.rec))}</td>
       <td>${acctEscapeHtml(a.rec.assignedOfficerName || 'Unassigned')}</td>
       <td>${jfbd_statusBadge(a.rec)}</td>
       <td><button class="btn btn-sm" onclick="jfbd_openApplication('${a.key}')">View</button></td>
@@ -29683,7 +29755,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
     specialBody.innerHTML = specialVisible.length
       ? specialVisible.map(a => jfbd_specialAppRowHtml(a, rowDot)).join('')
-      : `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:20px;">No Special Event applications found.</td></tr>`;
+      : `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:20px;">No Special Event applications found.</td></tr>`;
 
     annualBody.innerHTML = annualVisible.length
       ? annualVisible.map(a => jfbd_annualAppRowHtml(a, rowDot)).join('')
@@ -29708,6 +29780,12 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     }
     // Same heading for every role now — see jfbd_visibleApplications(),
     // there is no more per-officer "assigned to me" subset.
+        // Counts per category (after the search box), then the chosen category narrows the tables.
+    const catEls = { All: 'jfbd_catCountAll', Submitted: 'jfbd_catCountSubmitted', Approved: 'jfbd_catCountApproved', Rejected: 'jfbd_catCountRejected', Expired: 'jfbd_catCountExpired' };
+    const setCnt = (k, n) => { const el = document.getElementById(catEls[k]); if(el) el.textContent = n; };
+    setCnt('All', visible.length);
+    ['Submitted', 'Approved', 'Rejected', 'Expired'].forEach(c => setCnt(c, visible.filter(a => jfbd_appCategoryOf(a.rec) === c).length));
+    if(jfbdAppCategory) visible = visible.filter(a => jfbd_appCategoryOf(a.rec) === jfbdAppCategory);
     document.getElementById('jfbd_appsHeading').textContent = 'Applications in jurisdiction';
 
     // Refreshed here (not just on the Dashboard page) so the red dot below
@@ -29730,7 +29808,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     const annualVisible = visible.filter(a => a.rec.formVariant === 'Annual');
 
     if(!specialVisible.length){
-      specialBody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:30px;">
+      specialBody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:30px;">
         No Special Event applications found for your jurisdiction yet.
       </td></tr>`;
     } else {
@@ -31883,6 +31961,9 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   // Kept in sync with jfbd_statusBadge()'s own real-status reading — see its
   // comment for the full lifecycle this reflects.
   function jfbd_statusBadgeLabel(rec){
+    if(rec.status !== 'Approved' && rec.status !== 'Rejected' && !rec.permitGenerated && window.atdAutoExpired){
+      const d = jfbd_eventDays(rec); if(d.length && window.atdAutoExpired(rec.status, d[d.length - 1], rec.formVariant)) return 'Expired';
+    }
     if(rec.status === 'Approved') return 'Approved';
     if(rec.status === 'Rejected') return 'Rejected';
     if(rec.status === 'Processing') return 'Processing';
@@ -46692,10 +46773,17 @@ function muni_renderRecentApps(){
       <td class="cell-primary">${atdH(a.appNumber)}</td>
       <td>${muni_escapeHtml(a.applicant)}</td>
       <td>${atdH(a.licenseType)}</td>
-      <td>${atdH(a.submitted)}</td>
+      <td>${atdH(muni_eventDateText(a))}</td>
       <td>${muni_statusBadge(a.status)}</td>
     </tr>
   `).join('');
+}
+// Event date for a list row: the day (or first and last day of a multi-day event). Annual licences have no event.
+function muni_eventDateText(a){
+  if(!a) return '';
+  if(a.licenseType === 'Annual') return a.submitted ? 'Annual licence' : '';
+  if(a.endDate && a.date && a.endDate !== a.date) return a.date + ' to ' + a.endDate;
+  return a.date || '';
 }
 
 // ==================== Enhanced Dashboard (Standard/Premium tiers) ====================
@@ -47185,6 +47273,7 @@ let currentAppCategory = '';
 function appCategoryOf(status){
   if(status === 'Approved') return 'Approved';
   if(status === 'Rejected') return 'Rejected';
+  if(status === 'Expired') return 'Expired'; // the event date has passed without a decision
   return 'Submitted'; // Submitted, Payment Received, Processing, Pending Approval all bucket here
 }
 
@@ -47225,6 +47314,7 @@ function muni_renderApplications(){
   document.getElementById('catCountSubmitted').textContent = all.filter(a => appCategoryOf(a.status) === 'Submitted').length;
   document.getElementById('catCountApproved').textContent = all.filter(a => appCategoryOf(a.status) === 'Approved').length;
   document.getElementById('catCountRejected').textContent = all.filter(a => appCategoryOf(a.status) === 'Rejected').length;
+  document.getElementById('catCountExpired').textContent = all.filter(a => appCategoryOf(a.status) === 'Expired').length;
 
   let list = all.filter(a=>{
     const matchesSearch = !search || a.applicant.toLowerCase().includes(search) || a.appNumber.toLowerCase().includes(search) || (muni_paymentOnly() ? '' : (a.trackingCode || '')).toLowerCase().includes(search);
@@ -47253,7 +47343,7 @@ function muni_renderApplications(){
   );
   const rowDot = appNumber => attentionAppNumbers.has(appNumber) ? `<span class="notif-row-dot" title="Needs attention"></span>` : '';
 
-  const muniAppGroupers = (colsExtra) => atdGrp.appGroupers({ status: a => a.status, date: a => a.submitted, muni: a => venueNameOf(a) }).map(g => g.id === 'muni' ? Object.assign(g, { label: 'Venue' }) : g);
+  const muniAppGroupers = (colsExtra) => atdGrp.appGroupers({ status: a => a.status, date: a => a.date || a.submitted, muni: a => venueNameOf(a) }).map(g => g.id === 'muni' ? Object.assign(g, { label: 'Venue' }) : g.id === 'month' ? Object.assign(g, { label: 'Event month' }) : g);
   const muniAppSummary = (items, g, by) => by === 'status' ? '' : atdGrp.statusChips(items, a => a.status);
   if(!specialVisible.length){
     atdRenderGrouped('muni_applicationsBodySpecial', [], { emptyHtml: `<tr><td colspan="6" class="table-empty">No Special Event applications match your filters.</td></tr>` });
@@ -47263,7 +47353,7 @@ function muni_renderApplications(){
         <td class="cell-primary">${rowDot(a.appNumber)}${atdH(a.appNumber)}</td>
         <td>${muni_escapeHtml(a.applicant)}</td>
         <td>${muni_escapeHtml(a.businessOrEvent)}</td>
-        <td>${atdH(a.submitted)}</td>
+        <td>${atdH(muni_eventDateText(a))}</td>
         <td>${muni_statusBadge(a.status)}</td>
         <td><button class="btn btn-sm" onclick='muni_openAppModal(${atdJs(a.id)})'>View</button></td>
       </tr>
@@ -63913,8 +64003,9 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   };
   let hlthPerms = null;
   let hlthAppsView = 'pending'; // which Applications list is open: pending | approved | rejected
-  const appsPageOf = v => v === 'approved' ? 'approved' : v === 'rejected' ? 'rejected' : 'applications';
-  const viewOfState = st => st === 'passed' ? 'approved' : st === 'failed' ? 'rejected' : 'pending';
+  const appsPageOf = v => v === 'approved' ? 'approved' : v === 'rejected' ? 'rejected' : v === 'expired' ? 'expired' : 'applications';
+  // Which list an application belongs to: a recorded result wins; otherwise one whose event date has passed is Expired.
+  const viewOfApp = a => { const st = stateOf(a); return st === 'passed' ? 'approved' : st === 'failed' ? 'rejected' : (a.status === 'Expired' ? 'expired' : 'pending'); };
   function defaultPerms(){
     const out = { Supervisor: {}, Inspector: {}, updatedBy: '', updatedAt: '' };
     ['Supervisor','Inspector'].forEach(r => PERM_KEYS.forEach(k => { out[r][k] = PERM_DEFAULTS[r].indexOf(k) !== -1; }));
@@ -64382,7 +64473,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     hlthArchiveView = rec;
     $('hlth_archiveTitle').textContent = `${rec.year} Licensing Year`;
     $('hlth_archiveSub').textContent = `Archived ${rec.archivedDate}${rec.archivedBy ? ' by ' + rec.archivedBy : ''}. ${(rec.applications || []).length} application(s).`;
-    $('hlth_archiveRows').innerHTML = (rec.applications || []).length ? rec.applications.map(a => `<tr><td>${esc(a.appNumber)}</td><td>${esc(a.applicant)}</td><td>${esc(a.title)}</td><td>${esc(a.submitted)}</td><td>${esc(a.inspector || 'Not assigned')}</td><td>${esc(OUT_LABEL[a.state] || a.state)}</td></tr>`).join('')
+    $('hlth_archiveRows').innerHTML = (rec.applications || []).length ? rec.applications.map(a => `<tr><td>${esc(a.appNumber)}</td><td>${esc(a.applicant)}</td><td>${esc(a.title)}</td><td>${esc(a.eventDate || a.submitted)}</td><td>${esc(a.inspector || 'Not assigned')}</td><td>${esc(OUT_LABEL[a.state] || a.state)}</td></tr>`).join('')
       : '<tr><td colspan="6" class="table-empty">Nothing was archived for this year.</td></tr>';
     $('hlth_archiveExportBtn').classList.toggle('hidden', !can('reports.export'));
     $('hlth_archiveModal').classList.remove('hidden');
@@ -64398,13 +64489,13 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   // ---------------- Navigation ----------------
   function goPage(page){
     if((page === 'users' && !canManageStaff()) || (page === 'settings' && !can('settings.manage')) || (page === 'watchlist' && !can('watchlist.view')) || (page === 'sla' && !can('sla.view')) || (page === 'reports' && !can('reports.view')) || (page === 'archive' && !can('archive.manage'))){ toast("You don't have permission to view this page."); page = 'dashboard'; }
-    const isList = page === 'applications' || page === 'approved' || page === 'rejected';
-    if(isList) hlthAppsView = page === 'approved' ? 'approved' : page === 'rejected' ? 'rejected' : 'pending';
+    const isList = page === 'applications' || page === 'approved' || page === 'rejected' || page === 'expired';
+    if(isList) hlthAppsView = page === 'approved' ? 'approved' : page === 'rejected' ? 'rejected' : page === 'expired' ? 'expired' : 'pending';
     document.querySelectorAll('#shell-hlth .page').forEach(p => p.classList.add('hidden'));
     const el = $('hlth_page-' + (isList ? 'applications' : page)); if(el) el.classList.remove('hidden');
     const navPage = page === 'appdetail' ? appsPageOf(hlthAppsView) : page;
     document.querySelectorAll('#shell-hlth .nav-item').forEach(n => n.classList.toggle('active', n.dataset.page === navPage));
-    const titles = { dashboard: 'Dashboard', applications: mineOnly() ? 'My assignments' : 'Applications', approved: 'Approved applications', rejected: 'Rejected applications', appdetail: 'Application details', watchlist: 'Watch list', sla: 'SLA breaches', settings: 'Monitoring & SLA policy', reports: 'Reports', archive: 'Archive', users: 'Users & Roles', profile: 'Profile' };
+    const titles = { dashboard: 'Dashboard', applications: mineOnly() ? 'My assignments' : 'Applications', approved: 'Approved applications', rejected: 'Rejected applications', expired: 'Expired applications', appdetail: 'Application details', watchlist: 'Watch list', sla: 'SLA breaches', settings: 'Monitoring & SLA policy', reports: 'Reports', archive: 'Archive', users: 'Users & Roles', profile: 'Profile' };
     $('hlth_topbarTitle').textContent = titles[page] || 'Dashboard';
     if(page === 'dashboard') renderDashboard();
     if(isList) loadApplications().then(renderApplications);
@@ -64555,9 +64646,10 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
 
   function updateNavCounts(){
     const vis = visibleApps();
-    const ap = vis.filter(a => stateOf(a) === 'passed').length, rj = vis.filter(a => stateOf(a) === 'failed').length;
+    const ap = vis.filter(a => viewOfApp(a) === 'approved').length, rj = vis.filter(a => viewOfApp(a) === 'rejected').length, ex = vis.filter(a => viewOfApp(a) === 'expired').length;
     if($('hlth_cntApproved')) $('hlth_cntApproved').textContent = ap || '';
     if($('hlth_cntRejected')) $('hlth_cntRejected').textContent = rj || '';
+    if($('hlth_cntExpired')) $('hlth_cntExpired').textContent = ex || '';
   }
   function renderApplications(){
     const body = $('hlth_appsBody'); if(!body) return;
@@ -64568,25 +64660,28 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     if(view === 'approved'){
       $('hlth_appsTitle').textContent = 'Approved applications';
       $('hlth_appsSub').textContent = mineOnly() ? 'Your inspections that passed.' : 'Applications whose health inspection passed.';
+    } else if(view === 'expired'){
+      $('hlth_appsTitle').textContent = 'Expired applications';
+      $('hlth_appsSub').textContent = 'Applications whose event date has passed without a recorded inspection result. They need no further inspection.';
     } else if(view === 'rejected'){
       $('hlth_appsTitle').textContent = 'Rejected applications';
       $('hlth_appsSub').textContent = (mineOnly() ? 'Your inspections that failed.' : 'Applications whose health inspection failed.') + ' Open one to record a new inspection or recall the result.';
     } else {
       $('hlth_appsTitle').textContent = mineOnly() ? 'My assignments' : 'Applications requiring a health inspection';
       $('hlth_appsSub').textContent = mineOnly()
-        ? 'Applications your supervisor has assigned to you for inspection. Passed and failed ones move to Approved and Rejected.'
-        : `Applications referred by ${jurisdictionMuni() ? jurisdictionMuni().name : 'the linked municipal corporation'}: those that list Ministry of Health Approval among their required documents and whose municipal fee payment has been verified. Passed and failed inspections move to Approved and Rejected.`;
+        ? 'Applications your supervisor has assigned to you for inspection. Passed, failed and expired ones move to Approved, Rejected and Expired.'
+        : `Applications referred by ${jurisdictionMuni() ? jurisdictionMuni().name : 'the linked municipal corporation'}: those that list Ministry of Health Approval among their required documents and whose municipal fee payment has been verified. Passed, failed and expired ones move to Approved, Rejected and Expired.`;
     }
     const rows = visibleApps().filter(a => {
       const st = stateOf(a);
-      if(viewOfState(st) !== view) return false;
+      if(viewOfApp(a) !== view) return false;
       if(f === 'monitor'){ if(!(monitoringApplies(a) && monitoringOf(a).required)) return false; }
       else if(f === 'sla'){ if(!slaBreachesFor(a, Date.now()).length) return false; }
       else if(f !== 'all' && st !== f) return false;
       if(q && ![a.appNumber, a.applicant, a.title, a.eventType, a.venue].join(' ').toLowerCase().includes(q)) return false;
       return true;
     });
-    const empty = view === 'approved' ? 'No inspections have passed yet.' : view === 'rejected' ? 'No inspections have failed.' : (mineOnly() ? 'Nothing is waiting for your inspection.' : 'No applications match.');
+    const empty = view === 'expired' ? 'No applications have expired.' : view === 'approved' ? 'No inspections have passed yet.' : view === 'rejected' ? 'No inspections have failed.' : (mineOnly() ? 'Nothing is waiting for your inspection.' : 'No applications match.');
     body.innerHTML = rows.length ? rows.map(a => appRow(a, true)).join('')
       : `<tr><td colspan="8"><div class="empty-state" style="padding:20px 0;">${empty}</div></td></tr>`;
     updateNavCounts();
@@ -64638,14 +64733,14 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       const i = hlthInspections[appNumber];
       if(!a || !i || String(i.assignedToId) !== String(hlthCurrentUser.id)){ toast('That application is not assigned to you.'); return; }
     }
-    if(a) hlthAppsView = viewOfState(stateOf(a));
+    if(a) hlthAppsView = viewOfApp(a);
     goPage('appdetail');
     renderDetail();
   }
   window.hlth_openApp = openApp;
   window.hlth_backToList = function(){
     const a = hlthApps.find(x => x.appNumber === hlthActiveAppNumber);
-    goPage(appsPageOf(a ? viewOfState(stateOf(a)) : hlthAppsView));
+    goPage(appsPageOf(a ? viewOfApp(a) : hlthAppsView));
   };
 
   // ---------------- Writes ----------------
