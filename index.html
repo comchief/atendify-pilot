@@ -742,6 +742,17 @@
   }
   .mm-status-badge.approved{ background: var(--green); }
   .mm-status-badge.rejected{ background: var(--red); }
+  .mm-status-badge.expired{ background: var(--text-muted); }
+  .mm-expired-wrap{ position: relative; min-height: 380px; }
+  .mm-expired-wrap .mm-expired-old{ filter: blur(6px); opacity: .55; pointer-events: none; user-select: none; max-height: 560px; overflow: hidden; }
+  .mm-expired-notice{
+    position: absolute; left: 50%; top: 40px; transform: translateX(-50%); width: min(480px, calc(100% - 32px));
+    background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 28px 26px; text-align: center;
+    box-shadow: 0 10px 34px rgba(0,0,0,0.18); z-index: 5;
+  }
+  .mm-expired-notice .exp-icon{ width: 48px; height: 48px; border-radius: 50%; margin: 0 auto 12px; display:flex; align-items:center; justify-content:center; background: var(--amber-tint, #fdf2dc); color: var(--amber); font-size: 22px; }
+  .mm-expired-notice h3{ margin: 0 0 8px; font-size: 18px; }
+  .mm-expired-notice p{ margin: 0 0 16px; font-size: 14px; line-height: 1.55; color: var(--text-muted); }
   .mm-two-col{
     display:grid;
     grid-template-columns: 1fr 1fr;
@@ -828,6 +839,10 @@
     margin-bottom: 2px;
   }
   .permit-doc-top img.pd-logo{ height: 56px; width:auto; object-fit:contain; }
+  /* JCF permits carry the Jamaica Constabulary Force design only (no Atendify logo): keep the crest centred against the QR code. */
+  .permit-doc-top.permit-doc-top-nologo{ grid-template-columns: 100px 1fr 100px; }
+  .permit-doc-top.permit-doc-top-nologo .permit-doc-muniblock{ grid-column: 2; }
+  .permit-doc-top.permit-doc-top-nologo .permit-doc-qr{ grid-column: 3; }
   /* Agency (Municipal Corporation / JCF) logo -- sized separately from the
      Atendify logo above (1.5-2x it, per request) and pinned to the bottom
      of the row with align-self so it sits right against the muniname/reg
@@ -1941,6 +1956,10 @@
     margin-bottom: 2px;
   }
   .permit-doc-top img.pd-logo{ height: 56px; width:auto; object-fit:contain; }
+  /* JCF permits carry the Jamaica Constabulary Force design only (no Atendify logo): keep the crest centred against the QR code. */
+  .permit-doc-top.permit-doc-top-nologo{ grid-template-columns: 100px 1fr 100px; }
+  .permit-doc-top.permit-doc-top-nologo .permit-doc-muniblock{ grid-column: 2; }
+  .permit-doc-top.permit-doc-top-nologo .permit-doc-qr{ grid-column: 3; }
   /* Agency (Municipal Corporation / JCF) logo -- sized separately from the
      Atendify logo above (1.5-2x it, per request) and pinned to the bottom
      of the row with align-self so it sits right against the muniname/reg
@@ -6639,6 +6658,31 @@
         return null;
       }
     },
+    // Health Department Enhanced Health Monitoring fee, for an applicant who may have no account: both calls check the
+    // application's tracking code on the server first (backend/health_monitoring_fee.sql, section 4).
+    getTrackedMonitorFee: async function (appNumber, trackingCode) {
+      if (!client) return null;
+      try {
+        var res = await atdWithClockSkewRetry(function () {
+          return client.rpc('atd_track_monitor_fee', { p_app_number: appNumber, p_tracking_code: trackingCode });
+        });
+        if (res.error || !res.data) return null;
+        return res.data;
+      } catch (e) { window.atdShowDebugError('getTrackedMonitorFee(' + appNumber + ')', e); return null; }
+    },
+    submitTrackedMonitorFeePayment: async function (appNumber, trackingCode, method, reference, fileName, fileData) {
+      if (!client) return false;
+      try {
+        var res = await atdWithClockSkewRetry(function () {
+          return client.rpc('atd_submit_monitor_fee_payment', {
+            p_app_number: appNumber, p_tracking_code: trackingCode, p_method: method,
+            p_reference: reference, p_file_name: fileName, p_file_data: fileData
+          });
+        });
+        if (res.error) { window.atdShowDebugError('submitTrackedMonitorFeePayment(' + appNumber + ')', res.error); return false; }
+        return res.data === true;
+      } catch (e) { window.atdShowDebugError('submitTrackedMonitorFeePayment(' + appNumber + ')', e); return false; }
+    },
     // generateAppNumber() (below submitApp()) used to work out the next
     // sequence number by listing existing `application:` keys and counting
     // how many matched the current municipality+year prefix — found live,
@@ -7028,7 +7072,7 @@
           return out;
         });
       };
-      ['trackApplication', 'trackLinkedJcfApplication', 'getTrackedApplicationFiles', 'walletTransactions', 'listSessions', 'publicVenues', 'publicVenuePricing', 'publicMuniPaymentTiming'].forEach(function(n){
+      ['trackApplication', 'trackLinkedJcfApplication', 'getTrackedApplicationFiles', 'getTrackedMonitorFee', 'walletTransactions', 'listSessions', 'publicVenues', 'publicVenuePricing', 'publicMuniPaymentTiming'].forEach(function(n){
         var f = be[n];
         if(typeof f === 'function') be[n] = function(){ return Promise.resolve(f.apply(be, arguments)).then(cleanObj); };
       });
@@ -10322,7 +10366,7 @@
       <aside class="mm-sidebar">
         <h2>Application Main Menu</h2>
         <button class="mm-nav-item active" data-view="payment" onclick="mmGoView('payment')">Application Payment</button>
-        <button class="mm-nav-item" data-view="summary" onclick="mmGoView('summary')">Places Of Amusement License</button>
+        <button class="mm-nav-item" data-view="summary" onclick="mmGoView('summary')">Places Of Amusement License<span class="mm-nav-dot hidden" id="mmSummaryNavDot" title="This application has expired"></span></button>
         <button class="mm-nav-item" data-view="noise" onclick="mmGoView('noise')">Noise Abatement (JCF) Permit</button>
         <button class="mm-nav-item" data-view="fire" style="display:none;" onclick="mmGoView('fire')">Fire Safety Certificate (JFB)</button>
         <button class="mm-nav-item" data-view="documents" onclick="mmGoView('documents')">Upload Documents<span class="mm-nav-dot hidden" id="mmDocsNavDot" title="A document was rejected — needs re-upload"></span></button>
@@ -16799,6 +16843,13 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
           <label class="checkbox-row" style="margin:0 0 8px;"><input type="checkbox" id="hlth_monPatronsOn" onchange="hlth_renderMonPreview()"> <span>Large events: flag when expected patrons reach</span></label>
           <div style="display:flex; align-items:center; gap:8px; margin:0 0 16px 26px;"><input type="number" id="hlth_monPatronsThr" min="1" max="1000000" style="max-width:130px;" oninput="hlth_renderMonPreview()"> <span>patrons</span></div>
           <label class="checkbox-row" style="margin:0 0 8px;"><input type="checkbox" id="hlth_monVenuesOn" onchange="hlth_renderMonPreview()"> <span>Listed venues: flag when the venue is on the list below</span></label>
+          <div style="border-top:1px solid var(--border); margin:18px 0 14px; padding-top:16px;">
+            <div style="font-weight:600; margin-bottom:6px;">Monitoring fee</div>
+            <p style="font-size:13px; color:var(--text-muted); margin:0 0 10px;">Officers with permission can ask the applicant to pay this fee. The visit cannot be recorded until the fee is confirmed as paid. The amount can be changed for each request.</p>
+            <div class="field-group" style="max-width:240px;"><label for="hlth_monFeeAmount">Default fee (J$)</label><input type="number" id="hlth_monFeeAmount" min="0" max="100000000" step="0.01" placeholder="0.00"></div>
+            <div class="field-group"><label for="hlth_monFeeBank">Bank transfer details</label><textarea id="hlth_monFeeBank" data-no-capitalize rows="3" maxlength="600" placeholder="Bank, branch, account name and number. Shown to the applicant when they choose Bank Transfer."></textarea></div>
+            <div class="field-group"><label for="hlth_monFeeInstr">Paying in cash</label><textarea id="hlth_monFeeInstr" data-no-capitalize rows="3" maxlength="600" placeholder="Where and when to pay at the Health Department. Shown to the applicant when they choose Cash."></textarea></div>
+          </div>
           <p id="hlth_monPreview" style="font-size:13px; color:var(--text-muted); margin:14px 0;"></p>
           <div class="btn-row" style="justify-content:flex-start;"><button class="btn btn-primary" onclick="hlth_saveMonSettings()">Save monitoring rules</button></div>
         </div>
@@ -17056,6 +17107,31 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         <button class="btn" onclick="hlth_closeMonModal()">Cancel</button>
         <button class="btn btn-primary" id="hlth_monSaveBtn" onclick="hlth_saveMonVisit()">Save visit</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Monitoring fee: request / confirm payment -->
+  <div class="modal-overlay hidden" id="hlth_feeModal">
+    <div class="modal-box">
+      <h3>Request payment for Enhanced Health Monitoring</h3>
+      <p class="modal-sub" id="hlth_feeSub"></p>
+      <div class="field-group" style="max-width:260px;"><label for="hlth_feeAmount">Amount (J$) <span class="required-mark">*</span></label><input type="number" id="hlth_feeAmount" min="0.01" max="100000000" step="0.01"></div>
+      <div class="field-group"><label for="hlth_feeNote">Note to the applicant <span style="color:var(--text-muted); font-weight:400;">(optional)</span></label><textarea id="hlth_feeNote" data-no-capitalize rows="3" maxlength="500" placeholder="What the fee covers, or when it is due"></textarea></div>
+      <div id="hlth_feeError" class="info-banner warn hidden"></div>
+      <div class="modal-actions"><button class="btn" onclick="hlth_closeFeeModal()">Cancel</button><button class="btn btn-primary" id="hlth_feeSaveBtn" onclick="hlth_saveFeeRequest()">Send request</button></div>
+    </div>
+  </div>
+  <div class="modal-overlay hidden" id="hlth_paidModal">
+    <div class="modal-box">
+      <h3>Confirm monitoring payment</h3>
+      <p class="modal-sub" id="hlth_paidSub"></p>
+      <div style="display:flex; gap:12px; flex-wrap:wrap;">
+        <div class="field-group" style="flex:1 1 170px;"><label for="hlth_paidReceipt">Receipt number <span class="required-mark">*</span></label><input type="text" id="hlth_paidReceipt" data-no-capitalize maxlength="40"></div>
+        <div class="field-group" style="flex:1 1 150px;"><label for="hlth_paidDate">Date paid <span class="required-mark">*</span></label><input type="date" id="hlth_paidDate"></div>
+      </div>
+      <div class="field-group" style="max-width:260px;"><label for="hlth_paidMethod">Paid by</label><select id="hlth_paidMethod"><option>Cash</option><option>Manager's cheque</option><option>Bank transfer</option><option>Card</option><option>Other</option></select></div>
+      <div id="hlth_paidError" class="info-banner warn hidden"></div>
+      <div class="modal-actions"><button class="btn" onclick="hlth_closePaidModal()">Cancel</button><button class="btn btn-primary" id="hlth_paidSaveBtn" onclick="hlth_savePaid()">Confirm payment</button></div>
     </div>
   </div>
 
@@ -19813,6 +19889,35 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
     let html = '<div class="panel-head"><h2>Dashboard</h2><button class="btn btn-sm" onclick="acct_renderDashboard()">↻ Refresh</button></div>';
 
+    // Health Department monitoring fees (healthMonitorFee:<appNumber>), asked for by the Health Department and
+    // confirmed by it once paid. A request for an event that has already expired is no longer due, so it is hidden.
+    const feeRows = (await Promise.all(owned.filter(function(o){ return o.type === 'poa'; }).map(function(o){
+      return window.storage.get('healthMonitorFee:' + o.rec.appNumber, true).then(function(r){
+        try{ return (r && r.value) ? { o: o, f: JSON.parse(r.value) } : null; }catch(e){ return null; }
+      }).catch(function(){ return null; });
+    }))).filter(function(x){
+      if(!x || !x.f || x.f.status === 'Cancelled') return false;
+      if(x.f.status === 'Paid') return true;
+      const am = x.o.rec.amusement || {};
+      return x.o.rec.status !== 'Expired' && !(window.atdAutoExpired && window.atdAutoExpired(x.o.rec.status, window.atdEventLastDate(am) || am.eventDate || '', am.licenseType === 'Annual' ? 'Annual' : ''));
+    });
+    if(feeRows.length){
+      const fm = function(n){ return 'J$' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+      html += '<div class="section-title" style="margin-top:8px;">Health Department payments</div>' + feeRows.map(function(x){
+        const f = x.f, paid = f.status === 'Paid';
+        return '<div class="status-banner ' + (paid ? 'good' : 'warn') + '" style="display:block; margin-bottom:10px;">' +
+          '<div style="font-weight:600;">Enhanced Health Monitoring fee: ' + acctEscapeHtml(fm(f.amount)) + (paid ? ' (paid)' : ' (due)') + '</div>' +
+          '<div style="font-size:13px; margin-top:2px;">' + acctEscapeHtml(f.eventName || 'Your event') + ' · ' + acctEscapeHtml(f.appNumber) + '</div>' +
+          (paid
+            ? '<div style="font-size:13px; margin-top:6px;">Received on ' + acctEscapeHtml(f.paidDate || '') + '. Receipt number ' + acctEscapeHtml(f.receiptNo || '') + '.</div>'
+            : '<div style="font-size:13px; margin-top:6px;">The Health Department needs an inspector to visit your event on the day, and asks you to pay this fee first.' +
+              (f.note ? ' ' + acctEscapeHtml(f.note) : '') + '</div>' +
+              '<div style="font-size:12.5px; margin-top:6px; opacity:.85;">Requested ' + acctEscapeHtml(String(f.requestedAt || '').slice(0,10)) + '. Pay by bank transfer or cash from the Payment tab of your application, and upload your receipt.</div>' +
+              '<div style="margin-top:10px;"><button class="btn btn-primary btn-sm" onclick="acct_viewApplication(' + atdJs('poa') + ',' + atdJs(x.o.key) + ',' + atdJs('payment') + ')">Go to payment</button></div>') +
+          '</div>';
+      }).join('');
+    }
+
     if(upcomingEvents.length){
       html += '<div class="section-title" style="margin-top:8px;">Your Upcoming Events</div>' +
         '<div class="acct-events-row">' +
@@ -19876,7 +19981,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       inProgress.forEach(function(o){
         const label = o.type === 'poa' ? 'Places of Amusement License' : 'JCF Noise Abatement Permit';
         const number = o.type === 'poa' ? o.rec.appNumber : o.rec.jcfAppNumber;
-        html += '<div class="acct-tile"><div class="acct-tile-label">' + acctEscapeHtml(o.rec.status || 'Submitted') + '</div>' +
+        const tileExpired = o.type === 'poa' && (o.rec.status === 'Expired' || !!(window.atdAutoExpired && window.atdAutoExpired(o.rec.status || 'Submitted', (window.atdEventLastDate && window.atdEventLastDate(o.rec.amusement || {})) || (o.rec.amusement || {}).eventDate || '', (o.rec.amusement || {}).licenseType === 'Annual' ? 'Annual' : '')));
+        html += '<div class="acct-tile"><div class="acct-tile-label">' + (tileExpired ? 'Expired · submit a new application' : acctEscapeHtml(o.rec.status || 'Submitted')) + '</div>' +
           '<div class="acct-tile-title">' + acctEscapeHtml(label) + '</div>' +
           '<div class="acct-tile-sub">' + acctEscapeHtml(number) + ' · Submitted ' + acctEscapeHtml(o.rec.submittedDate || '') + '</div>' +
           '<button class="btn btn-sm" onclick="acct_viewApplication(' + atdJs(o.type) + ',' + atdJs(o.key) + ')">View application</button></div>';
@@ -20028,13 +20134,14 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   }
   window.acct_deleteDraft = acct_deleteDraft;
 
-  async function acct_viewApplication(type, key){
+  async function acct_viewApplication(type, key, view){
     if(type === 'poa'){
       showHub('poa');
       try{
         const r = await window.storage.get(key, true);
         const rec = JSON.parse(r.value);
         if(window.openMainMenu) window.openMainMenu(rec, key);
+        if(view && window.mmGoView) setTimeout(function(){ window.mmGoView(view); }, 50);
       } catch(e){ showToastFallback('Could not load that application.'); }
     } else {
       acct_showJcfSummary(key);
@@ -28411,8 +28518,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       .map(s => `<li>${acctEscapeHtml(s)}</li>`).join('\n          ');
     return `
       <div class="permit-doc permit-doc-annual">
-        <div class="permit-doc-top">
-          <img class="pd-logo" src="${JCFD_ATENDIFY_LOGO_B64}" alt="Atendify logo">
+        <div class="permit-doc-top permit-doc-top-nologo">
           <div class="permit-doc-muniblock">
             ${crestDataUrl ? `<img src="${atdSafeFileUrl(crestDataUrl)}" alt="JCF coat of arms" style="height:72px; width:auto; object-fit:contain; display:block; margin:0 auto 2px;">` : JCFD_CREST_SVG}
             <div class="permit-doc-muniname">${acctEscapeHtml((divisionName || '').toUpperCase())}</div>
@@ -28479,8 +28585,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
     return `
       <div class="permit-doc">
-        <div class="permit-doc-top">
-          <img class="pd-logo" src="${JCFD_ATENDIFY_LOGO_B64}" alt="Atendify logo">
+        <div class="permit-doc-top permit-doc-top-nologo">
           <div class="permit-doc-muniblock">
             ${crestDataUrl ? `<img src="${atdSafeFileUrl(crestDataUrl)}" alt="JCF coat of arms" style="height:72px; width:auto; object-fit:contain; display:block; margin:0 auto 2px;">` : JCFD_CREST_SVG}
             <div class="permit-doc-muniname">${acctEscapeHtml((divisionName || '').toUpperCase())}</div>
@@ -38452,14 +38557,12 @@ function openMainMenu(record, storageKey){
   document.getElementById('mmAppNumber').textContent = record.appNumber;
   document.getElementById('mmSubmissionDate').textContent = record.submittedDate;
 
-  const poa_statusBadge = document.getElementById('mmStatusBadge');
-  poa_statusBadge.textContent = record.status || 'Submitted';
-  poa_statusBadge.className = 'mm-status-badge' +
-    (record.status === 'Approved' ? ' approved' : record.status === 'Rejected' ? ' rejected' : '');
+  mmApplyStatusBadge(record);
 
   document.getElementById('mmPermitNav').disabled = !record.permitGenerated;
 
-  mmGoView('payment');
+  // An expired application opens on the License tab, where the notice is.
+  mmGoView(mmIsExpired(record) ? 'summary' : 'payment');
   window.scrollTo({top:0, behavior:'smooth'});
 }
 
@@ -38547,10 +38650,7 @@ async function mmGoView(view, opts){
   // refresh the same way.
   if(view === 'summary' || view === 'documents' || view === 'permit' || view === 'payment' || view === 'noise' || view === 'fire'){
     await mmRefreshRecord();
-    const poa_statusBadge = document.getElementById('mmStatusBadge');
-    poa_statusBadge.textContent = currentAppRecord.status || 'Submitted';
-    poa_statusBadge.className = 'mm-status-badge' +
-      (currentAppRecord.status === 'Approved' ? ' approved' : currentAppRecord.status === 'Rejected' ? ' rejected' : '');
+    mmApplyStatusBadge(currentAppRecord);
     // The Permit nav tab used to only unlock once the MUNICIPAL permit was
     // generated — an applicant whose JCF Noise Abatement Permit was issued
     // first (JCF approval often lands before the municipality's own
@@ -38709,27 +38809,32 @@ function getPaymentStage(r){
   if(r.entrySource === 'manual'){
     if(!mmCounterPaid(r)) return 'counter';
     const pendingAdd = (r.additionalPaymentRequests || []).filter(req => req.status === 'Pending');
-    return pendingAdd.length ? 'additional' : 'completed';
+    if(pendingAdd.length) return 'additional';
+    return mmHealthFeeDue() ? 'health' : 'completed';
   }
   if(!r.applicationFeePaid) return 'applicationFee';
   const licenseFeeSubmitted = !!(r.paymentReceipt && r.paymentReceipt.fileName);
   if(!licenseFeeSubmitted) return 'licenseFee';
   const pendingAdditional = (r.additionalPaymentRequests || []).filter(req => req.status === 'Pending');
   if(pendingAdditional.length) return 'additional';
-  return 'completed';
+  return mmHealthFeeDue() ? 'health' : 'completed';
 }
 
 function renderPayStepper(stage){
-  const stages = (currentAppRecord && currentAppRecord.entrySource === 'manual') ? [
+  const allStages = (currentAppRecord && currentAppRecord.entrySource === 'manual') ? [
     { key: 'counter', label: 'Pay at the Municipal Corporation' },
     { key: 'additional', label: 'Pay Additional (If required)' },
+    { key: 'health', label: 'Health Department Fee' },
     { key: 'completed', label: 'Completed' }
   ] : [
     { key: 'applicationFee', label: 'Pay Application Fee' },
     { key: 'licenseFee', label: 'Pay License Fee' },
     { key: 'additional', label: 'Pay Additional (If required)' },
+    { key: 'health', label: 'Health Department Fee' },
     { key: 'completed', label: 'Completed' }
   ];
+  // The Health Department step only exists once the Health Department has asked this applicant to pay.
+  const stages = allStages.filter(s => s.key !== 'health' || !!mmHealthFeeData);
   const currentIdx = stages.findIndex(s => s.key === stage);
   const el = document.getElementById('payStepper');
   el.innerHTML = stages.map((s,i)=>{
@@ -38793,6 +38898,12 @@ function mmCashierNoteHtml(r){
 }
 
 async function renderMmPaymentStage(){
+  try{ await mmLoadHealthFee(); }catch(e){ mmHealthFeeData = null; }
+  await renderMmPaymentStageCore();
+  try{ mmRenderHealthFeeCard(); }catch(e){}
+}
+
+async function renderMmPaymentStageCore(){
   const r = currentAppRecord;
   const stage = getPaymentStage(r);
   renderPayStepper(stage);
@@ -38873,6 +38984,15 @@ async function renderMmPaymentStage(){
     return;
   }
 
+  if(stage === 'health'){
+    body.innerHTML = mmCashierNoteHtml(r) + `
+      <div class="status-banner good" style="margin-bottom:20px;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        ${r.entrySource === 'manual' ? 'Payment received at the Municipal Corporation' : 'Application Fee and License Fee paid'}
+      </div>`;
+    return;
+  }
+
   if(stage === 'additional'){
     const pending = (r.additionalPaymentRequests || []).map((req,i)=>({ ...req, idx: i })).filter(req => req.status === 'Pending');
     let html = mmCashierNoteHtml(r) + `
@@ -38931,6 +39051,106 @@ async function renderMmPaymentStage(){
     </div>
   `;
 }
+
+
+// ---- Health Department: Enhanced Health Monitoring fee ----
+// The Health Department asks for this fee on an application it has flagged for Enhanced Health Monitoring
+// (healthMonitorFee:<appNumber>). It is its own step (step 4) on the Payment tab, apart from the Atendify and municipal
+// fees. The applicant, signed in or not, reports the payment here (method, reference, proof of payment); the Health
+// Department then checks it and confirms it.
+let mmHealthFee = null, mmHealthFeeData = null;
+// A request that is still open (not paid, not reported) and whose event has not expired.
+function mmHealthFeeDue(){ return !!(mmHealthFeeData && mmHealthFeeData.needsPayment); }
+async function mmLoadHealthFee(){
+  mmHealthFeeData = null; mmHealthFee = null;
+  const r = currentAppRecord;
+  if(!r || !r.appNumber) return;
+  let f = null, c = null;
+  const be = window.ATDBackend;
+  if(be && be.isConfigured && be.isConfigured() && be.getTrackedMonitorFee && r.trackingCode){
+    // tracking-code checked on the server, so it works for a guest as well as a signed-in account
+    const d = await be.getTrackedMonitorFee(r.appNumber, r.trackingCode);
+    if(d){ f = d.fee || null; c = d.claim || null; }
+  } else if(window.storage){
+    try{ const x = await window.storage.get('healthMonitorFee:' + r.appNumber, true); if(x && x.value) f = JSON.parse(x.value); }catch(e){}
+    try{ const x = await window.storage.get('healthMonitorFeePayment:' + r.appNumber, true); if(x && x.value) c = JSON.parse(x.value); }catch(e){}
+  }
+  if(!f || f.status === 'Cancelled') return;
+  const am = r.amusement || {};
+  const expired = r.status === 'Expired' || !!(window.atdAutoExpired && window.atdAutoExpired(r.status, (window.atdEventLastDate && window.atdEventLastDate(am)) || am.eventDate || '', am.licenseType === 'Annual' ? 'Annual' : ''));
+  if(f.status !== 'Paid' && expired) return;
+  const claimActive = !!(c && c.submittedAt && String(c.submittedAt) > String(f.requestedAt || '') && (!f.claimRejectedAt || String(c.submittedAt) > String(f.claimRejectedAt)));
+  mmHealthFee = f;
+  mmHealthFeeData = { f: f, c: c, claimActive: claimActive, wasRejected: !!(f.claimRejectedAt && !claimActive), needsPayment: f.status === 'Requested' && !claimActive };
+}
+function mmRenderHealthFeeCard(){
+  const old = document.getElementById('mmHealthFeeCard'); if(old) old.remove();
+  const oldN = document.getElementById('mmHealthFeeNotice'); if(oldN) oldN.remove();
+  const body = document.getElementById('payStageBody'); const d = mmHealthFeeData;
+  if(!body || !d) return;
+  const stage = getPaymentStage(currentAppRecord);
+  const f = d.f, c = d.c;
+  const money = poa_formatCurrency(f.amount);
+  // Before step 4, only point to it.
+  if(stage !== 'health' && stage !== 'completed'){
+    if(d.needsPayment) body.insertAdjacentHTML('afterbegin', `<div id="mmHealthFeeNotice" class="info-banner" style="margin-bottom:20px; display:block;">The Health Department has also asked you to pay an Enhanced Health Monitoring fee of <strong>${poa_escapeHtml(money)}</strong>. You will pay it at step 4, once the earlier payments are done.</div>`);
+    return;
+  }
+  let h = '<div id="mmHealthFeeCard" class="official-card" style="margin-top:22px;"><h4>Health Department: Enhanced Health Monitoring fee</h4>';
+  if(f.status === 'Paid'){
+    h += `<div class="status-banner good" style="margin-bottom:0;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>Paid ${poa_escapeHtml(money)}. Confirmed by the Health Department on ${poa_escapeHtml(String(f.confirmedAt || '').slice(0,10))}, receipt ${poa_escapeHtml(f.receiptNo || '')}.</div></div>`;
+  } else {
+    h += `<p class="col-desc" style="margin-top:0;">The Health Department needs an inspector to visit your event on the day, and asks you to pay this fee first.${f.note ? ' ' + poa_escapeHtml(f.note) : ''}</p>
+      <div class="pay-amount-box"><div class="pay-amount-label">Enhanced Health Monitoring fee: payable to the Health Department</div><div class="pay-amount-value">${poa_escapeHtml(money)}</div></div>`;
+    if(d.claimActive){
+      h += `<div class="status-banner info"><span>You submitted this payment on ${poa_escapeHtml(String(c.submittedAt).slice(0,10))} (${poa_escapeHtml(c.method)}, reference ${poa_escapeHtml(c.reference)}). The Health Department will confirm it shortly.</span></div></div>`;
+    } else {
+      if(d.wasRejected) h += `<div class="status-banner warn"><span>The Health Department could not confirm your last payment${c && c.reference ? ' (reference ' + poa_escapeHtml(c.reference) + ')' : ''}. Please check the details and submit it again, or contact them.</span></div>`;
+      h += `<div class="field-group"><label for="hfMethod">Payment Method</label>
+          <select id="hfMethod" onchange="mmHfMethodChange()"><option value="">Select an option</option><option>Bank Transfer</option><option>Cash</option></select></div>
+        <div id="hfMethodBody"></div></div>`;
+    }
+  }
+  body.insertAdjacentHTML('beforeend', h);
+  if(f.status !== 'Paid' && d.claimActive){ const box = body.querySelector('.pay-complete-box'); if(box) box.style.display = 'none'; }
+}
+function mmHfMethodChange(){
+  const method = document.getElementById('hfMethod').value; const el = document.getElementById('hfMethodBody'); const f = mmHealthFee;
+  if(!el || !f) return;
+  if(!method){ el.innerHTML = ''; return; }
+  const details = method === 'Bank Transfer'
+    ? (f.bankDetails ? poa_escapeHtml(f.bankDetails).replace(/\n/g, '<br>') : 'The Health Department has not given bank details yet. Please contact them directly.')
+    : (f.instructions ? poa_escapeHtml(f.instructions).replace(/\n/g, '<br>') : 'Pay in person at the Health Department, and keep your receipt.');
+  el.innerHTML = `<div class="info-banner" style="display:block; margin-bottom:18px;"><div style="font-weight:700; margin-bottom:8px;">${method === 'Bank Transfer' ? 'Pay by bank transfer to:' : 'Pay in cash at the Health Department:'}</div><div>${details}</div></div>` +
+    uploadBlockHtml('hf', 'Submit payment', 'submitHealthFeePayment()');
+  attachDropzoneHandlers('hfDropzone', 'hfFile', 'hfFileLabel');
+}
+async function submitHealthFeePayment(){
+  const f = mmHealthFee; const r = currentAppRecord;
+  if(!f || !r) return;
+  const method = (document.getElementById('hfMethod') || {}).value || '';
+  const ref = ((document.getElementById('hfRef') || {}).value || '').trim();
+  const file = (document.getElementById('hfFile') || {}).files && document.getElementById('hfFile').files[0];
+  if(!method || !ref || !file){ poa_showToast('Please select a payment method, enter a transaction number, and attach your receipt.'); return; }
+  if(file.size > 10 * 1024 * 1024){ poa_showToast('That file is over 10MB. Please attach a smaller image or PDF.'); return; }
+  let ok = false;
+  try{
+    const fileData = await poa_readFileAsDataUrl(file);
+    const be = window.ATDBackend;
+    if(be && be.isConfigured && be.isConfigured() && be.submitTrackedMonitorFeePayment && r.trackingCode){
+      ok = await be.submitTrackedMonitorFeePayment(r.appNumber, r.trackingCode, method, ref, file.name, fileData);
+    } else if(window.storage){
+      const base = { appNumber: r.appNumber, healthAgencyId: f.healthAgencyId, ownerEmail: f.ownerEmail || '' };
+      await window.storage.set('healthMonitorFeeReceipt:' + r.appNumber, JSON.stringify(Object.assign({ fileData: fileData }, base)), true);
+      await window.storage.set('healthMonitorFeePayment:' + r.appNumber, JSON.stringify(Object.assign({ method: method, reference: ref, fileName: file.name, submittedAt: new Date().toISOString() }, base)), true);
+      ok = true;
+    }
+  } catch(err){ ok = false; }
+  if(!ok){ poa_showToast('Could not submit your payment right now. It may already have been paid or cancelled. Please refresh and try again.'); return; }
+  poa_showToast('Payment submitted. The Health Department will confirm it.');
+  renderMmPaymentStage();
+}
+window.mmHfMethodChange = mmHfMethodChange; window.submitHealthFeePayment = submitHealthFeePayment;
 
 async function loadMuniBankInfoInto(targetId){
   const el = document.getElementById(targetId);
@@ -39569,6 +39789,22 @@ function mmDetailRow(label, value){
   return `<div class="review-row"><div class="rr-label">${poa_escapeHtml(label)}</div><div class="rr-value">${poa_escapeHtml(value == null || value === '' ? 'N/A' : String(value))}</div></div>`;
 }
 
+// An application whose event date has passed without a decision is expired. It can no longer be used; the applicant
+// has to submit a new one (same rule the Municipal, Police, Fire and Health portals use).
+function mmIsExpired(r){
+  if(!r) return false;
+  if(r.status === 'Expired') return true;
+  const am = r.amusement || {};
+  return !!(window.atdAutoExpired && window.atdAutoExpired(r.status || 'Submitted', (window.atdEventLastDate && window.atdEventLastDate(am)) || am.eventDate || '', am.licenseType === 'Annual' ? 'Annual' : ''));
+}
+function mmApplyStatusBadge(r){
+  const b = document.getElementById('mmStatusBadge'); if(!b || !r) return;
+  const ex = mmIsExpired(r);
+  b.textContent = ex ? 'Expired' : (r.status || 'Submitted');
+  b.className = 'mm-status-badge' + (ex ? ' expired' : r.status === 'Approved' ? ' approved' : r.status === 'Rejected' ? ' rejected' : '');
+  const dot = document.getElementById('mmSummaryNavDot'); if(dot) dot.classList.toggle('hidden', !ex);
+}
+
 function renderMmSummary(){
   const r = currentAppRecord;
   const isCompany = r.applicant.type === 'Company';
@@ -39691,6 +39927,17 @@ function renderMmSummary(){
   });
   html += `</div>`;
 
+  if(mmIsExpired(r)){
+    const am = r.amusement || {};
+    const last = (window.atdEventLastDate && window.atdEventLastDate(am)) || am.eventDate || '';
+    html = `<div class="mm-expired-wrap"><div class="mm-expired-old" aria-hidden="true">${html}</div>
+      <div class="mm-expired-notice" role="alert">
+        <div class="exp-icon">⌛</div>
+        <h3>This application has expired</h3>
+        <p>${last ? 'The event date (' + poa_escapeHtml(last) + ') passed' : 'The event date passed'} before ${poa_escapeHtml(r.municipalityName || 'the municipality')} made a decision, so this application can no longer be used. Please submit a new application.</p>
+        <button class="btn btn-primary" onclick="poa_startNewPoaApplication()">Submit a new application</button>
+      </div></div>`;
+  }
   body.innerHTML = html;
 }
 
@@ -49693,7 +49940,8 @@ async function renderAppDetail(){
   if(!muni_paymentOnly() && regDocs && (regDocs['Ministry of Health Approval'] || regDocs['Health Certification'])){
     const hi = (window.muniHealthInfo || {})[a.appNumber];
     const hm = (hi && hi.monitoring) || {};
-    cardsHtml += `<div class="official-card"><h4>Health Department${hm.required ? ' <span class="badge badge-red" style="margin-left:8px; font-size:11px;">Enhanced Health Monitoring</span>' : ''}</h4>`;
+    const hmExpired = !!(hm.required && !hm.visit && a.status === 'Expired');
+    cardsHtml += `<div class="official-card"><h4>Health Department${hm.required ? (hmExpired ? ' <span class="badge badge-gray" style="margin-left:8px; font-size:11px;">Monitoring expired</span>' : ' <span class="badge badge-red" style="margin-left:8px; font-size:11px;">Enhanced Health Monitoring</span>') : ''}</h4>`;
     if(!hi || (!hi.assignedToId && hi.status === 'Assigned')){
       cardsHtml += `<p class="col-desc">The Health Department has this application but has not assigned an inspector yet.</p>`;
     } else if(hi.status === 'Passed' || hi.status === 'Failed'){
@@ -49704,10 +49952,19 @@ async function renderAppDetail(){
     if(hm.required){
       const rs = (hm.reasons || []).map(r => r.type === 'patrons' ? `${Number(r.patrons).toLocaleString()} patrons expected` : r.type === 'venue' ? `Listed venue: ${r.name}` : '').filter(Boolean);
       const v = hm.visit;
-      cardsHtml += `<div class="readback-row" style="margin-top:10px;">An inspector must also visit on the day of the event.${rs.length ? ' Flagged for: ' + muni_escapeHtml(rs.join('; ')) + '.' : (hm.flaggedBy ? ' Flagged by ' + muni_escapeHtml(hm.flaggedBy) + '.' : '')}</div>`;
+      cardsHtml += `<div class="readback-row" style="margin-top:10px;">${hmExpired ? 'The event expired, so the monitoring request expired with it.' : 'An inspector must also visit on the day of the event.'}${rs.length ? ' Flagged for: ' + muni_escapeHtml(rs.join('; ')) + '.' : (hm.flaggedBy ? ' Flagged by ' + muni_escapeHtml(hm.flaggedBy) + '.' : '')}</div>`;
       cardsHtml += v
         ? `<div class="status-banner ${v.result === 'Satisfactory' ? 'good' : 'bad'}" style="margin-top:8px;"><span>Event-day visit on <strong>${muni_escapeHtml(v.date || '')} at ${muni_escapeHtml(v.time || '')}</strong>: <strong>${muni_escapeHtml(v.result || '')}</strong> (${muni_escapeHtml(v.recordedBy || 'an inspector')}).${v.note ? ' Note: ' + muni_escapeHtml(v.note) : ''}</span></div>`
+        : hmExpired ? `<div class="status-banner warn" style="margin-top:8px;"><span>No event-day visit is needed.</span></div>`
         : `<div class="status-banner warn" style="margin-top:8px;"><span>The event-day visit has not been recorded yet.</span></div>`;
+      const hf = (window.muniHealthFees || {})[a.appNumber];
+      if(hf && hf.status !== 'Cancelled'){
+        const fm = n => 'J$' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        cardsHtml += hf.status === 'Paid'
+          ? `<div class="status-banner good" style="margin-top:8px;"><span>Monitoring fee <strong>${fm(hf.amount)}</strong> paid on ${muni_escapeHtml(hf.paidDate || '')}. Receipt ${muni_escapeHtml(hf.receiptNo || '')}.</span></div>`
+          : hmExpired ? `<div class="status-banner warn" style="margin-top:8px;"><span>The ${fm(hf.amount)} monitoring fee request expired with the event.</span></div>`
+          : `<div class="status-banner warn" style="margin-top:8px;"><span>Monitoring fee <strong>${fm(hf.amount)}</strong> requested from the applicant by the Health Department and not yet paid.</span></div>`;
+      }
     }
     cardsHtml += `</div>`;
   }
@@ -52489,6 +52746,13 @@ async function muni_applyHealthInspections(fetched){
       }catch(e){}
     }
   }catch(e){ return; }
+  window.muniHealthFees = {};
+  try{
+    const fl = await window.storage.list('healthMonitorFee:', true);
+    for(const key of ((fl && fl.keys) || [])){
+      try{ const r = await window.storage.get(key, true); if(r && r.value){ const f = JSON.parse(r.value); if(f && f.appNumber) window.muniHealthFees[f.appNumber] = f; } }catch(e){}
+    }
+  }catch(e){}
   Object.keys(insp).forEach(k => { const c = Object.assign({}, insp[k]); delete c.formData; delete c.flagRequests; window.muniHealthInfo[k] = c; });
   if(!Object.keys(insp).length) return;
   for(const f of fetched){
@@ -63982,7 +64246,9 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       { key: 'inspections.recordAny', label: 'Act on other inspectors\u2019 work', desc: 'Also record inspections and visits on applications assigned to someone else.' } ] },
     { group: 'Enhanced Health Monitoring', items: [
       { key: 'monitoring.toggle', label: 'Turn monitoring on or off', desc: 'Require or remove Enhanced Health Monitoring, and remove a recorded visit.' },
-      { key: 'monitoring.visit', label: 'Record event-day visits', desc: 'Record the extra visit made on the day of the event, on their own assigned applications.' } ] },
+      { key: 'monitoring.visit', label: 'Record event-day visits', desc: 'Record the extra visit made on the day of the event, on their own assigned applications.' },
+      { key: 'monitoring.requestPayment', label: 'Request monitoring payment', desc: 'Ask the applicant to pay the Enhanced Health Monitoring fee, adjust the amount, and cancel a request.' },
+      { key: 'monitoring.verifyPayment', label: 'Confirm monitoring payment', desc: 'Record that the monitoring fee was paid (with the receipt number), or reverse that.' } ] },
     { group: 'Flagging', items: [
       { key: 'flags.request', label: 'Request a flag', desc: 'Ask for an applicant or company director to be added to the watch list.' },
       { key: 'flags.direct', label: 'Flag directly', desc: 'Add people to the watch list without a request, and remove them.' },
@@ -63998,7 +64264,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   ];
   const PERM_KEYS = PERM_GROUPS.reduce((a, g) => a.concat(g.items.map(i => i.key)), []);
   const PERM_DEFAULTS = {
-    Supervisor: ['applications.viewAll','inspections.assign','inspections.record','inspections.recordAny','monitoring.toggle','monitoring.visit','flags.request','flags.direct','flags.decide','watchlist.view','sla.view','reports.view','reports.export'],
+    Supervisor: ['applications.viewAll','inspections.assign','inspections.record','inspections.recordAny','monitoring.toggle','monitoring.visit','monitoring.requestPayment','monitoring.verifyPayment','flags.request','flags.direct','flags.decide','watchlist.view','sla.view','reports.view','reports.export'],
     Inspector: ['inspections.record','monitoring.visit','flags.request']
   };
   let hlthPerms = null;
@@ -64247,6 +64513,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
 
   async function loadNotifications(){
     if(!hlthCurrentUser || !hlthCurrentBranch){ hlthNotifs = []; renderNotifBell(); return; }
+    if(hlthLoadedOnce) await loadFees();
     const out = [];
     try{
       const list = await window.storage.list(`notification:${hlthCurrentBranch.id}:`, true);
@@ -64266,6 +64533,9 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const breaches = [];
     if(can('sla.view') && hlthLoadedOnce){
       try{ allBreaches().slice(0, 15).forEach(b => breaches.push({ key: null, id: 'sla-' + b.app.appNumber + '-' + b.stage, type: 'health-sla', message: `${b.app.appNumber}: ${b.stage} target missed by ${fmtOver(b.over)}.`, appNumber: b.app.appNumber, createdAt: null, read: false, breach: true })); }catch(e){}
+    }
+    if(can('monitoring.verifyPayment') && hlthLoadedOnce){
+      hlthApps.forEach(a => { if(feeState(a) === 'submitted'){ const cl = claimOf(a); breaches.push({ key: null, id: 'fee-' + a.appNumber, type: 'health-fee-claim', message: `${a.appNumber}: the applicant reports paying the ${money(feeOf(a).amount)} monitoring fee (reference ${cl.reference}). Confirm it.`, appNumber: a.appNumber, createdAt: cl.submittedAt, read: false }); } });
     }
     out.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     hlthNotifs = breaches.concat(out);
@@ -64373,7 +64643,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const by = { unassigned: 0, assigned: 0, passed: 0, failed: 0 };
     const types = {}, months = {}; const insp = {};
     const toInspect = [], toAssign = [];
-    let breaches = 0, monReq = 0, monDone = 0, monOk = 0, monConcern = 0;
+    let feeReq = 0, feePaid = 0, feeOut = 0, feeCount = 0, breaches = 0, monExp = 0, monReq = 0, monDone = 0, monOk = 0, monConcern = 0;
     list.forEach(a => {
       const st = stateOf(a); by[st]++;
       const i = hlthInspections[a.appNumber];
@@ -64386,10 +64656,11 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
         if(i.assignedAt && d){ toAssign.push(Math.max(0, daysBetween(d + 'T23:59:59', i.assignedAt))); }
       }
       breaches += slaBreachesFor(a, now).length;
-      if(monitoringApplies(a)){ const m = monitoringOf(a); if(m.required){ monReq++; if(m.visit){ monDone++; if(m.visit.result === 'Satisfactory') monOk++; else monConcern++; } } }
+      if(monitoringApplies(a)){ const fs = feeState(a), ff = feeOf(a); if(ff && fs !== 'none'){ feeCount++; feeReq += ff.amount || 0; if(fs === 'paid') feePaid += ff.amount || 0; else if(fs === 'requested' || fs === 'submitted') feeOut += ff.amount || 0; } }
+      if(monitoringApplies(a)){ const m = monitoringOf(a); if(m.required && m.expired){ monExp++; } else if(m.required){ monReq++; if(m.visit){ monDone++; if(m.visit.result === 'Satisfactory') monOk++; else monConcern++; } } }
     });
     const decided = by.passed + by.failed;
-    return { list, by, types, months, insp, toInspect, toAssign, breaches, monReq, monDone, monOk, monConcern, passRate: decided ? Math.round(by.passed / decided * 100) : null };
+    return { list, by, types, months, insp, toInspect, toAssign, breaches, feeReq, feePaid, feeOut, feeCount, monExp, monReq, monDone, monOk, monConcern, passRate: decided ? Math.round(by.passed / decided * 100) : null };
   }
   function renderReports(){
     if(!$('hlth_repCards') || !hlthCurrentUser || !can('reports.view')) return;
@@ -64404,9 +64675,9 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const names = Object.keys(d.insp).sort();
     $('hlth_repInspBody').innerHTML = names.length ? names.map(n => { const x = d.insp[n]; return `<tr><td>${esc(n)}</td><td>${x.open}</td><td>${x.passed}</td><td>${x.failed}</td><td>${fmtDays(avg(x.days))}</td></tr>`; }).join('')
       : '<tr><td colspan="5"><div class="empty-state" style="padding:16px 0;">No inspections have been assigned in this period.</div></td></tr>';
-    $('hlth_repMon').innerHTML = `<div class="stat-grid" style="margin:0;">${card(d.monReq, 'Monitoring required')}${card(d.monDone, 'Event-day visits recorded')}${card(d.monOk, 'Satisfactory')}${card(d.monConcern, 'Concerns raised')}${card(Math.max(0, d.monReq - d.monDone), 'Visits still due')}</div>`;
+    $('hlth_repMon').innerHTML = `<div class="stat-grid" style="margin:0;">${card(d.monReq, 'Monitoring required')}${card(d.monDone, 'Event-day visits recorded')}${card(d.monOk, 'Satisfactory')}${card(d.monConcern, 'Concerns raised')}${card(Math.max(0, d.monReq - d.monDone), 'Visits still due')}${d.monExp ? card(d.monExp, 'Expired with the event') : ''}${d.feeCount ? card(money(d.feeReq), 'Monitoring fees requested') + card(money(d.feePaid), 'Fees collected') + card(money(d.feeOut), 'Fees outstanding') : ''}</div>`;
     $('hlth_repRows').innerHTML = d.list.length ? d.list.map(a => { const i = hlthInspections[a.appNumber]; const m = monitoringApplies(a) ? monitoringOf(a) : null;
-      return `<tr><td><strong>${esc(a.appNumber)}</strong></td><td>${esc(a.applicant)}</td><td>${esc(a.title)}</td><td>${dateLabel(a)}</td><td>${i && i.assignedToName ? esc(i.assignedToName) : '<span style="color:var(--text-muted);">Not assigned</span>'}</td><td>${stateBadge(a)}</td><td>${m && m.required ? (m.visit ? esc('Visit: ' + m.visit.result) : 'Visit due') : 'Not required'}</td></tr>`; }).join('')
+      return `<tr><td><strong>${esc(a.appNumber)}</strong></td><td>${esc(a.applicant)}</td><td>${esc(a.title)}</td><td>${dateLabel(a)}</td><td>${i && i.assignedToName ? esc(i.assignedToName) : '<span style="color:var(--text-muted);">Not assigned</span>'}</td><td>${stateBadge(a)}</td><td>${m && m.required ? (m.visit ? esc('Visit: ' + m.visit.result) : m.expired ? 'Expired' : 'Visit due') : 'Not required'}</td></tr>`; }).join('')
       : '<tr><td colspan="7"><div class="empty-state" style="padding:16px 0;">No applications in this period.</div></td></tr>';
   }
   window.hlth_renderReports = renderReports;
@@ -64419,9 +64690,9 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   }
   function appCsvRow(a){
     const i = hlthInspections[a.appNumber]; const m = monitoringApplies(a) ? monitoringOf(a) : null;
-    return [a.appNumber, a.applicant, a.title, a.eventType || '', a.date || '', a.venue || '', a.src.submittedDate || '', i && i.assignedToName || '', OUT_LABEL[stateOf(a)], i && i.inspectionDate || '', m && m.required ? (m.visit ? 'Visit: ' + m.visit.result : 'Visit due') : 'Not required'];
+    return [a.appNumber, a.applicant, a.title, a.eventType || '', a.date || '', a.venue || '', a.src.submittedDate || '', i && i.assignedToName || '', OUT_LABEL[stateOf(a)], i && i.inspectionDate || '', m && m.required ? (m.visit ? 'Visit: ' + m.visit.result : m.expired ? 'Expired' : 'Visit due') : 'Not required', m && m.required ? feeLabel(a) : ''];
   }
-  const APP_CSV_HEAD = ['Application #', 'Applicant', 'Event', 'Event type', 'Event date', 'Venue', 'Submitted', 'Inspector', 'Inspection', 'Inspection date', 'Monitoring'];
+  const APP_CSV_HEAD = ['Application #', 'Applicant', 'Event', 'Event type', 'Event date', 'Venue', 'Submitted', 'Inspector', 'Inspection', 'Inspection date', 'Monitoring', 'Monitoring fee'];
   window.hlth_exportReport = function(){
     if(!can('reports.export')){ toast("You don't have permission to export reports."); return; }
     const d = repData(); const r = repRange();
@@ -64461,7 +64732,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const record = { year, archivedDate: new Date().toISOString().slice(0,10), archivedBy: hlthCurrentUser.name,
       applications: list.map(a => { const i = hlthInspections[a.appNumber]; const m = monitoringApplies(a) ? monitoringOf(a) : null;
         return { appNumber: a.appNumber, applicant: a.applicant, title: a.title, eventType: a.eventType || '', eventDate: a.date || '', venue: a.venue || '', submitted: (a.src && a.src.submittedDate) || '',
-          inspector: i && i.assignedToName || '', state: stateOf(a), inspectionDate: i && i.inspectionDate || '', monitoring: m && m.required ? (m.visit ? 'Visit: ' + m.visit.result : 'Visit due') : 'Not required' }; }) };
+          inspector: i && i.assignedToName || '', state: stateOf(a), inspectionDate: i && i.inspectionDate || '', monitoring: m && m.required ? (m.visit ? 'Visit: ' + m.visit.result : m.expired ? 'Expired' : 'Visit due') : 'Not required' }; }) };
     try{ await window.storage.set(`archiveYear:${hlthCurrentBranch.id}:${year}`, JSON.stringify(record), true); }
     catch(e){ toast('Could not archive right now. Please try again.'); return; }
     audit('archive.year', `Archived ${list.length} application(s) for the ${year} licensing year.`);
@@ -64540,7 +64811,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const status = rec.status || 'Submitted';
     const expired = !!(window.atdAutoExpired && window.atdAutoExpired(status, last, isAnnual ? 'Annual' : ''));
     return {
-      appNumber: rec.appNumber, muniId: rec.muniId, applicant: ap.name || 'Unknown applicant', phone: ap.phone || '', email: ap.email || '',
+      appNumber: rec.appNumber, muniId: rec.muniId, ownerEmail: rec.ownerEmail || '', applicant: ap.name || 'Unknown applicant', phone: ap.phone || '', email: ap.email || '',
       licenseType: am.licenseType || '', isAnnual,
       title: isAnnual ? (am.businessType || 'Annual licence') : (am.eventName || am.eventType || ''),
       eventType: isAnnual ? (am.businessType || '') : (am.eventType || ''),
@@ -64600,6 +64871,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     });
     referred.sort((a,b) => String(b.appNumber).localeCompare(String(a.appNumber), undefined, { numeric: true }));
     hlthApps = referred; hlthInspections = insp;
+    await loadFees();
     await loadPerms(); applyNavPerms();
     await loadSettings();
     await loadWatch();
@@ -64633,7 +64905,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   function appRow(a, withVenue){
     const i = hlthInspections[a.appNumber];
     return `<tr>
-      <td><strong>${esc(a.appNumber)}</strong>${a.walkIn ? ' <span class="badge badge-gray">Walk-in</span>' : ''}${a.paymentReversed ? ' <span class="badge badge-amber" title="The municipal fee payment is no longer verified">Payment not verified</span>' : ''}${a.status === 'Expired' ? ' <span class="badge badge-amber">Expired</span>' : ''}${monitoringApplies(a) && monitoringOf(a).required ? ' <span class="badge badge-red" title="Enhanced Health Monitoring">Monitoring</span>' : ''}</td>
+      <td><strong>${esc(a.appNumber)}</strong>${a.walkIn ? ' <span class="badge badge-gray">Walk-in</span>' : ''}${a.paymentReversed ? ' <span class="badge badge-amber" title="The municipal fee payment is no longer verified">Payment not verified</span>' : ''}${a.status === 'Expired' ? ' <span class="badge badge-amber">Expired</span>' : ''}${monitoringApplies(a) && monitoringOf(a).required ? (monitoringOf(a).expired ? ' <span class="badge badge-gray" title="The event expired, so the monitoring request expired with it">Monitoring expired</span>' : ' <span class="badge badge-red" title="Enhanced Health Monitoring">Monitoring</span>') : ''}${monitoringApplies(a) ? feeBadge(a) : ''}</td>
       <td>${esc(a.applicant)}</td>
       <td>${esc(a.title)}${a.isAnnual ? '<div class="cell-sub">Annual licence</div>' : (a.eventType && a.title !== a.eventType ? `<div class="cell-sub">${esc(a.eventType)}</div>` : '')}</td>
       <td>${dateLabel(a)}</td>
@@ -64699,7 +64971,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const cards = mineOnly()
       ? [['Waiting for my inspection', open.filter(a => stateOf(a) === 'assigned').length], ['Passed', count('passed')], ['Failed', count('failed')], ['All assigned to me', mine.length]]
       : [['Awaiting assignment', open.filter(a => stateOf(a) === 'unassigned').length], ['Assigned, not yet inspected', open.filter(a => stateOf(a) === 'assigned').length], ['Passed', count('passed')], ['Failed', count('failed')],
-         ['Enhanced monitoring, visit due', mine.filter(a => { const m = monitoringOf(a); return monitoringApplies(a) && m.required && !m.visit; }).length], ['SLA targets missed', allBreaches().length]];
+         ['Enhanced monitoring, visit due', mine.filter(a => { const m = monitoringOf(a); return monitoringApplies(a) && m.required && !m.expired && !m.visit; }).length], ['SLA targets missed', allBreaches().length]];
     $('hlth_dashTitle').textContent = mineOnly() ? 'My dashboard' : 'Dashboard';
     grid.innerHTML = cards.map(([label, val]) => `
       <div class="stat-card">
@@ -64736,6 +65008,10 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     if(a) hlthAppsView = viewOfApp(a);
     goPage('appdetail');
     renderDetail();
+    // Payments are made by the applicant at any time, so pick up the latest fee state for this application.
+    const snap = () => JSON.stringify([hlthFees[appNumber] || null, hlthClaims[appNumber] || null]);
+    const before = snap();
+    loadFees().then(() => { if(hlthActiveAppNumber === appNumber && snap() !== before){ renderDetail(); renderApplications(); } }).catch(() => {});
   }
   window.hlth_openApp = openApp;
   window.hlth_backToList = function(){
@@ -65084,7 +65360,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   // =====================================================================
   function defaultSettings(){
     return {
-      monitoring: { patronsEnabled: false, patronThreshold: 500, venuesEnabled: false },
+      monitoring: { patronsEnabled: false, patronThreshold: 500, venuesEnabled: false, feeAmount: 0, feeInstructions: '', feeBankDetails: '' },
       sla: { assign: { enabled: true, hours: 24 }, inspect: { enabled: true, days: 5 }, monitor: { enabled: true, days: 2 } }
     };
   }
@@ -65141,14 +65417,17 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     if(m.manual === 'on'){ required = true; source = 'manual'; }
     else if(m.manual === 'off'){ required = false; source = 'cleared'; }
     else { required = reasons.length > 0; source = 'auto'; }
-    return { required, source, reasons, visit: m.visit || null, flaggedBy: m.flaggedBy || '', flaggedAt: m.flaggedAt || '', clearedBy: m.clearedBy || '', clearedAt: m.clearedAt || '' };
+    // An event that expired without a decision never happens as far as the Health Department is concerned, so a
+    // monitoring request still waiting for its visit expires with it. A visit that was already recorded stands.
+    const expired = !!(required && a && a.status === 'Expired' && !m.visit);
+    return { required, expired, source, reasons, visit: m.visit || null, flaggedBy: m.flaggedBy || '', flaggedAt: m.flaggedAt || '', clearedBy: m.clearedBy || '', clearedAt: m.clearedAt || '' };
   }
   function monitoringOf(a){ return computeMonitoring(a, hlthInspections[a.appNumber]); }
   function monitoringApplies(a){ return a.src.status !== 'Rejected' && a.src.status !== 'Withdrawn'; }
   // What the Municipal portal reads off the inspection record.
   function monitoringSnapshot(a, rec){
     const c = computeMonitoring(a, rec);
-    return Object.assign({}, rec.monitoring || {}, { required: c.required, source: c.source, reasons: c.source === 'auto' ? c.reasons : [], syncedAt: new Date().toISOString() });
+    return Object.assign({}, rec.monitoring || {}, { required: c.required, source: c.source, reasons: c.source === 'auto' ? c.reasons : [], expired: c.expired, syncedAt: new Date().toISOString() });
   }
   function ensureRec(a){
     const prev = hlthInspections[a.appNumber];
@@ -65173,6 +65452,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
 
   async function toggleMonitoring(checked){
     if(!can('monitoring.toggle')){ toast("You don't have permission to change the monitoring flag."); return; }
+    { const a0 = hlthApps.find(x => x.appNumber === hlthActiveAppNumber); if(a0 && a0.closed){ toast('This application is ' + a0.status.toLowerCase() + ', so its monitoring request can no longer be changed.'); renderDetail(); return; } }
     const a = hlthApps.find(x => x.appNumber === hlthActiveAppNumber); if(!a) return;
     const rec = ensureRec(a);
     const auto = monitoringReasons(a).length > 0;
@@ -65190,6 +65470,14 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     }
     try{ await writeInspection(rec); }catch(e){ toast('Could not save that change right now.'); renderDetail(); return; }
     audit('monitoring.' + (checked ? 'flagged' : 'cleared'), `${a.appNumber}: Enhanced Health Monitoring ${checked ? 'required' : 'flag removed'}.`, a);
+    if(!checked){
+      const pf = feeOf(a);
+      if(pf && pf.status === 'Requested'){
+        const f = Object.assign({}, pf, { status: 'Cancelled', cancelledBy: hlthCurrentUser.name, cancelledAt: now });
+        feeHist(f, 'cancelled', 'Monitoring flag removed, so the payment request was cancelled.');
+        try{ await writeFee(f); feeNotifyApplicant(a, `The Health Department no longer requires Enhanced Health Monitoring for "${a.title || 'your event'}", so the ${money(pf.amount)} payment request is cancelled.`); }catch(e){}
+      }
+    }
     if(checked && rec.assignedToId) hlthNotify(null, 'health-monitoring', `${a.appNumber} now needs an event-day monitoring visit.`, a.appNumber, rec.assignedToEmail || userEmailById(rec.assignedToId));
     renderDetail(); renderApplications();
   }
@@ -65223,6 +65511,8 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const prev = hlthInspections[a.appNumber];
     if(!prev || !prev.assignedToId){ showErr('Assign this application to an inspector first.'); return; }
     if(!computeMonitoring(a, prev).required){ showErr('This application is not flagged for Enhanced Health Monitoring.'); return; }
+    if(computeMonitoring(a, prev).expired){ showErr('The event has expired, so this monitoring request has expired too.'); return; }
+    if(feeBlocksVisit(a)){ showErr('The monitoring fee has been requested but is not confirmed as paid yet.'); return; }
     if(!canVisitOn(prev)){ showErr(can('monitoring.visit') ? 'Only the assigned inspector can record this visit.' : "You don't have permission to record monitoring visits."); return; }
     if(prev.monitoring && prev.monitoring.visit){ showErr('A monitoring visit is already recorded.'); return; }
     const date = $('hlth_monDate').value, time = $('hlth_monTime').value;
@@ -65263,6 +65553,230 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     renderDetail();
   }
   window.hlth_undoMonVisit = undoMonVisit;
+
+  // =====================================================================
+  // Monitoring fee: healthMonitorFee:<appNumber>
+  // The Health Department asks the applicant to pay for Enhanced Health Monitoring, then records that it was paid.
+  // While a request is open (not yet confirmed paid), the event-day visit cannot be recorded.
+  // =====================================================================
+  let hlthFees = {}, hlthClaims = {};
+  const money = n => 'J$' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  async function loadFees(){
+    const out = {};
+    try{
+      const list = await window.storage.list('healthMonitorFee:', true);
+      for(const key of ((list && list.keys) || [])){
+        try{
+          const r = await window.storage.get(key, true); if(!r || !r.value) continue;
+          const f = JSON.parse(r.value);
+          if(f && f.appNumber && (!hlthCurrentBranch || String(f.healthAgencyId) === String(hlthCurrentBranch.id))) out[f.appNumber] = f;
+        }catch(e){}
+      }
+    }catch(e){}
+    hlthFees = out;
+    const claims = {};
+    try{
+      const cl = await window.storage.list('healthMonitorFeePayment:', true);
+      for(const key of ((cl && cl.keys) || [])){
+        try{ const r = await window.storage.get(key, true); if(!r || !r.value) continue; const c = JSON.parse(r.value); if(c && c.appNumber) claims[c.appNumber] = c; }catch(e){}
+      }
+    }catch(e){}
+    hlthClaims = claims;
+  }
+  const feeOf = a => hlthFees[a.appNumber] || null;
+  // The applicant's own report that they paid (healthMonitorFeePayment:<app>). It counts only while it is newer than
+  // the request and newer than the last time an officer said they could not confirm it.
+  function claimOf(a){
+    const f = feeOf(a), c = hlthClaims[a.appNumber];
+    if(!f || f.status !== 'Requested' || !c || !c.submittedAt) return null;
+    if(String(c.submittedAt) <= String(f.requestedAt || '')) return null;
+    if(f.claimRejectedAt && String(c.submittedAt) <= String(f.claimRejectedAt)) return null;
+    return c;
+  }
+  // none | requested | paid | expired (a request still open when the event expired)
+  function feeState(a){
+    const f = feeOf(a);
+    if(!f || f.status === 'Cancelled') return 'none';
+    if(f.status === 'Paid') return 'paid';
+    if(monitoringOf(a).expired) return 'expired';
+    return claimOf(a) ? 'submitted' : 'requested';
+  }
+  const feeBadge = a => { const st = feeState(a); return st === 'requested' ? ' <span class="badge badge-amber" title="Monitoring fee requested, not yet paid">Fee due</span>' : st === 'submitted' ? ' <span class="badge badge-blue" title="The applicant says they paid. Waiting for an officer to confirm">Payment to confirm</span>' : st === 'paid' ? ' <span class="badge badge-green" title="Monitoring fee paid">Fee paid</span>' : ''; };
+  const feeBlocksVisit = a => { const st = feeState(a); return st === 'requested' || st === 'submitted'; };
+  function feeLabel(a){
+    const f = feeOf(a); const st = feeState(a);
+    if(st === 'paid') return `Paid ${money(f.amount)} (receipt ${f.receiptNo || 'n/a'})`;
+    if(st === 'requested') return `Requested ${money(f.amount)}`;
+    if(st === 'submitted') return `Payment submitted, to confirm (${money(f.amount)})`;
+    if(st === 'expired') return `Expired (${money(f.amount)} not paid)`;
+    return '';
+  }
+  async function writeFee(f){
+    f.healthAgencyId = hlthCurrentBranch.id;
+    await window.storage.set(`healthMonitorFee:${f.appNumber}`, JSON.stringify(f), true);
+    hlthFees[f.appNumber] = f;
+  }
+  function feeHist(f, action, detail){
+    f.history = (f.history || []).concat([{ action, detail, by: hlthCurrentUser.name, role: hlthCurrentUser.role, at: new Date().toISOString() }]);
+  }
+  const activeApp = () => hlthApps.find(x => x.appNumber === hlthActiveAppNumber);
+  function feeNotifyApplicant(a, msg){ if(window.atdNotifyApplicant && a.ownerEmail) window.atdNotifyApplicant(a.ownerEmail, 'health-fee', msg, a.appNumber); }
+
+  function openFeeModal(){
+    const a = activeApp(); if(!a) return;
+    if(!can('monitoring.requestPayment')){ toast("You don't have permission to request monitoring payments."); return; }
+    const c = monitoringOf(a);
+    if(!c.required || c.expired || a.closed){ toast('A payment can only be requested while Enhanced Health Monitoring is required and the application is open.'); return; }
+    if(feeState(a) !== 'none'){ toast('A payment request already exists for this application.'); return; }
+    $('hlth_feeSub').textContent = `${a.appNumber} · ${a.title || 'Event'} · ${a.applicant}`;
+    const def = (hlthSettings || defaultSettings()).monitoring.feeAmount;
+    $('hlth_feeAmount').value = def ? def : ''; $('hlth_feeNote').value = '';
+    $('hlth_feeError').classList.add('hidden'); $('hlth_feeModal').classList.remove('hidden');
+  }
+  function closeFeeModal(){ $('hlth_feeModal').classList.add('hidden'); }
+  async function saveFeeRequest(){
+    const err = $('hlth_feeError'); const showErr = m => { err.textContent = m; err.classList.remove('hidden'); };
+    err.classList.add('hidden');
+    const a = activeApp(); if(!a) return;
+    if(!can('monitoring.requestPayment')){ showErr("You don't have permission to request monitoring payments."); return; }
+    const c = monitoringOf(a);
+    if(!c.required || c.expired || a.closed){ showErr('Monitoring is no longer required for this application.'); return; }
+    if(feeState(a) !== 'none'){ showErr('A payment request already exists for this application.'); return; }
+    const amount = Math.round(parseFloat($('hlth_feeAmount').value) * 100) / 100;
+    if(isNaN(amount) || amount <= 0){ showErr('Enter the amount to be paid.'); return; }
+    const prev = feeOf(a);
+    const f = Object.assign({}, prev || {}, { appNumber: a.appNumber, muniId: a.muniId, ownerEmail: a.ownerEmail || '', applicant: a.applicant, eventName: a.title || '', eventDate: a.date || '', eventEndDate: a.endDate || '',
+      status: 'Requested', amount, currency: 'JMD', note: $('hlth_feeNote').value.trim(), instructions: ((hlthSettings || defaultSettings()).monitoring.feeInstructions || ''), bankDetails: ((hlthSettings || defaultSettings()).monitoring.feeBankDetails || ''),
+      requestedBy: hlthCurrentUser.name, requestedByRole: hlthCurrentUser.role, requestedAt: new Date().toISOString(),
+      receiptNo: '', paidDate: '', paidMethod: '', confirmedBy: '', confirmedAt: '', cancelledBy: '', cancelledAt: '' });
+    feeHist(f, 'requested', `Payment of ${money(amount)} requested.`);
+    const btn = $('hlth_feeSaveBtn'); btn.disabled = true;
+    try{ await writeFee(f); }catch(e){ showErr('Could not send the request right now. Please try again.'); btn.disabled = false; return; }
+    btn.disabled = false;
+    await audit('monitoring.feeRequested', `${a.appNumber}: monitoring payment of ${money(amount)} requested.`, a);
+    feeNotifyApplicant(a, `The Health Department has requested payment of ${money(amount)} for Enhanced Health Monitoring of "${a.title || 'your event'}".${f.note ? ' ' + f.note : ''} See your dashboard for how to pay.`);
+    if(window.atdNotify) window.atdNotify(a.muniId, 'review', 'general', `The Health Department requested a monitoring payment of ${money(amount)} for application ${a.appNumber}.`, a.appNumber);
+    closeFeeModal(); toast(a.ownerEmail ? 'Payment request sent to the applicant.' : 'Payment request saved. This applicant has no account email, so tell them directly.'); renderDetail(); renderApplications();
+  }
+  window.hlth_openFeeModal = openFeeModal; window.hlth_closeFeeModal = closeFeeModal; window.hlth_saveFeeRequest = saveFeeRequest;
+
+  function openPaidModal(){
+    const a = activeApp(); if(!a) return;
+    if(!can('monitoring.verifyPayment')){ toast("You don't have permission to confirm monitoring payments."); return; }
+    const f = feeOf(a); if(!f || ['requested', 'submitted'].indexOf(feeState(a)) === -1){ toast('There is no open payment request to confirm.'); return; }
+    const cl = claimOf(a);
+    $('hlth_paidSub').textContent = `${a.appNumber} · ${money(f.amount)} requested from ${a.applicant}` + (cl ? ` · the applicant reports paying by ${cl.method}, reference ${cl.reference}` : '');
+    $('hlth_paidReceipt').value = cl ? cl.reference : ''; const t = new Date().toISOString().slice(0,10); $('hlth_paidDate').value = (cl && cl.submittedAt ? String(cl.submittedAt).slice(0,10) : t); $('hlth_paidDate').max = t;
+    $('hlth_paidMethod').value = cl ? (cl.method === 'Bank Transfer' ? 'Bank transfer' : cl.method) : 'Cash'; $('hlth_paidError').classList.add('hidden'); $('hlth_paidModal').classList.remove('hidden');
+  }
+  function closePaidModal(){ $('hlth_paidModal').classList.add('hidden'); }
+  async function savePaid(){
+    const err = $('hlth_paidError'); const showErr = m => { err.textContent = m; err.classList.remove('hidden'); };
+    err.classList.add('hidden');
+    const a = activeApp(); if(!a) return;
+    if(!can('monitoring.verifyPayment')){ showErr("You don't have permission to confirm monitoring payments."); return; }
+    const prev = feeOf(a); if(!prev || ['requested', 'submitted'].indexOf(feeState(a)) === -1){ showErr('There is no open payment request to confirm.'); return; }
+    const receipt = $('hlth_paidReceipt').value.trim(), date = $('hlth_paidDate').value, today = new Date().toISOString().slice(0,10);
+    if(!receipt){ showErr('Enter the receipt number.'); return; }
+    if(!date){ showErr('Enter the date the payment was made.'); return; }
+    if(date > today){ showErr('The payment date cannot be in the future.'); return; }
+    const f = Object.assign({}, prev, { status: 'Paid', receiptNo: receipt, paidDate: date, paidMethod: $('hlth_paidMethod').value, confirmedBy: hlthCurrentUser.name, confirmedByRole: hlthCurrentUser.role, confirmedAt: new Date().toISOString() });
+    feeHist(f, 'paid', `Payment of ${money(f.amount)} confirmed, receipt ${receipt}.`);
+    const btn = $('hlth_paidSaveBtn'); btn.disabled = true;
+    try{ await writeFee(f); }catch(e){ showErr('Could not save right now. Please try again.'); btn.disabled = false; return; }
+    btn.disabled = false;
+    await audit('monitoring.feePaid', `${a.appNumber}: monitoring payment of ${money(f.amount)} confirmed, receipt ${receipt}.`, a);
+    feeNotifyApplicant(a, `The Health Department received your Enhanced Health Monitoring payment of ${money(f.amount)} (receipt ${receipt}). Thank you.`);
+    const i = hlthInspections[a.appNumber];
+    hlthNotify('monitoring.visit', 'health-fee-paid', `The monitoring fee for ${a.appNumber} has been paid. The event-day visit can now be recorded.`, a.appNumber, i && i.assignedToId ? (i.assignedToEmail || userEmailById(i.assignedToId)) : null);
+    if(window.atdNotify) window.atdNotify(a.muniId, 'review', 'general', `The Health Department confirmed the monitoring payment of ${money(f.amount)} for application ${a.appNumber}.`, a.appNumber);
+    closePaidModal(); toast('Payment recorded.'); renderDetail(); renderApplications();
+  }
+  window.hlth_openPaidModal = openPaidModal; window.hlth_closePaidModal = closePaidModal; window.hlth_savePaid = savePaid;
+
+  async function cancelFee(){
+    const a = activeApp(); if(!a) return;
+    if(!(can('monitoring.requestPayment') || can('monitoring.verifyPayment'))){ toast("You don't have permission to change monitoring payments."); return; }
+    const prev = feeOf(a); if(!prev || prev.status !== 'Requested') return;
+    const ok = window.atdConfirm ? await window.atdConfirm('Cancel the ' + money(prev.amount) + ' payment request for ' + a.appNumber + '? The applicant will be told. You can send a new request afterwards.') : window.confirm('Cancel this payment request?');
+    if(!ok) return;
+    const f = Object.assign({}, prev, { status: 'Cancelled', cancelledBy: hlthCurrentUser.name, cancelledAt: new Date().toISOString() });
+    feeHist(f, 'cancelled', 'Payment request cancelled.');
+    try{ await writeFee(f); }catch(e){ toast('Could not save that right now.'); return; }
+    await audit('monitoring.feeCancelled', `${a.appNumber}: monitoring payment request of ${money(prev.amount)} cancelled.`, a);
+    feeNotifyApplicant(a, `The Health Department cancelled its request for payment of ${money(prev.amount)} for "${a.title || 'your event'}". You do not need to pay it.`);
+    toast('Payment request cancelled.'); renderDetail(); renderApplications();
+  }
+  async function unpayFee(){
+    const a = activeApp(); if(!a) return;
+    if(!can('monitoring.verifyPayment')){ toast("You don't have permission to change monitoring payments."); return; }
+    const prev = feeOf(a); if(!prev || prev.status !== 'Paid') return;
+    if(monitoringOf(a).visit){ toast('The event-day visit is already recorded, so the payment cannot be reversed.'); return; }
+    const ok = window.atdConfirm ? await window.atdConfirm('Mark the ' + money(prev.amount) + ' payment for ' + a.appNumber + ' as not paid? The event-day visit will be blocked again until it is confirmed.') : window.confirm('Mark as not paid?');
+    if(!ok) return;
+    const f = Object.assign({}, prev, { status: 'Requested', receiptNo: '', paidDate: '', paidMethod: '', confirmedBy: '', confirmedAt: '', claimRejectedAt: new Date().toISOString() });
+    feeHist(f, 'reversed', `Payment confirmation (receipt ${prev.receiptNo}) reversed.`);
+    try{ await writeFee(f); }catch(e){ toast('Could not save that right now.'); return; }
+    await audit('monitoring.feeReversed', `${a.appNumber}: monitoring payment confirmation reversed (receipt ${prev.receiptNo}).`, a);
+    feeNotifyApplicant(a, `The Health Department's payment of ${money(prev.amount)} (receipt ${prev.receiptNo}) is no longer confirmed. Please contact the Health Department.`);
+    toast('Payment marked as not paid.'); renderDetail(); renderApplications();
+  }
+  async function viewFeeReceipt(){
+    const a = activeApp(); if(!a) return;
+    try{
+      const r = await window.storage.get(`healthMonitorFeeReceipt:${a.appNumber}`, true);
+      const d = r && r.value ? JSON.parse(r.value).fileData : '';
+      if(!d){ toast('No receipt image was saved with this payment.'); return; }
+      const m = /^data:([^;]+);base64,(.*)$/.exec(d);
+      if(!m){ toast('That receipt cannot be previewed.'); return; }
+      const bin = atob(m[2]); const arr = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      window.open(URL.createObjectURL(new Blob([arr], { type: m[1] })), '_blank');
+    }catch(e){ toast('Could not open the receipt right now.'); }
+  }
+  async function rejectClaim(){
+    const a = activeApp(); if(!a) return;
+    if(!can('monitoring.verifyPayment')){ toast("You don't have permission to confirm monitoring payments."); return; }
+    const prev = feeOf(a), cl = claimOf(a); if(!prev || !cl) return;
+    const ok = window.atdConfirm ? await window.atdConfirm('Tell the applicant that you could not confirm their payment (reference ' + cl.reference + ')? The request stays open and they can submit again.') : window.confirm('Could not confirm this payment?');
+    if(!ok) return;
+    const f = Object.assign({}, prev, { claimRejectedAt: new Date().toISOString(), claimRejectedBy: hlthCurrentUser.name });
+    feeHist(f, 'notConfirmed', `Payment report (reference ${cl.reference}) could not be confirmed.`);
+    try{ await writeFee(f); }catch(e){ toast('Could not save that right now.'); return; }
+    await audit('monitoring.feeNotConfirmed', `${a.appNumber}: reported monitoring payment (reference ${cl.reference}) not confirmed.`, a);
+    feeNotifyApplicant(a, `The Health Department could not confirm your ${money(prev.amount)} payment (reference ${cl.reference}). Please check the details and submit it again from the Payment tab of your application, or contact the Health Department.`);
+    toast('The applicant has been told the payment was not confirmed.'); renderDetail(); renderApplications();
+  }
+  window.hlth_viewFeeReceipt = viewFeeReceipt; window.hlth_rejectClaim = rejectClaim;
+  window.hlth_cancelFee = cancelFee; window.hlth_unpayFee = unpayFee;
+
+  function feeBlockHtml(a, c){
+    const f = feeOf(a); const st = feeState(a);
+    const canReq = can('monitoring.requestPayment'), canVer = can('monitoring.verifyPayment');
+    const btn = (label, fn, primary) => `<button class="btn btn-sm${primary ? ' btn-primary' : ''}" onclick="${fn}">${label}</button>`;
+    let h = '<div id="hlth_feeBlock" style="border-top:1px solid var(--border); margin-top:14px; padding-top:12px;"><div style="font-weight:600; font-size:13.5px; margin-bottom:6px;">Monitoring fee</div>';
+    if(st === 'none'){
+      h += '<p style="font-size:12.5px; color:var(--text-muted); margin:0 0 8px;">No payment has been requested from the applicant.</p>';
+      if(canReq && !c.expired && !a.closed) h += `<div class="btn-row" style="justify-content:flex-start;">${btn('Request payment', 'hlth_openFeeModal()', true)}</div>`;
+    } else if(st === 'requested'){
+      h += `<div class="status-banner warn"><span>Payment of <strong>${esc(money(f.amount))}</strong> requested on ${esc(String(f.requestedAt).slice(0,10))} by ${esc(f.requestedBy)}.${f.note ? ' Note: ' + esc(f.note) : ''} The event-day visit can be recorded once it is paid.</span></div>`;
+      const b = []; if(canVer) b.push(btn('Confirm payment received', 'hlth_openPaidModal()', true)); if(canReq || canVer) b.push(btn('Cancel request', 'hlth_cancelFee()'));
+      if(b.length) h += `<div class="btn-row" style="justify-content:flex-start; gap:10px; margin-top:8px;">${b.join('')}</div>`;
+    } else if(st === 'submitted'){
+      const cl = claimOf(a);
+      h += `<div class="status-banner info"><span>The applicant reports paying <strong>${esc(money(f.amount))}</strong> by <strong>${esc(cl.method)}</strong> on ${esc(String(cl.submittedAt).slice(0,10))}. Reference <strong>${esc(cl.reference)}</strong>${cl.fileName ? ' · receipt ' + esc(cl.fileName) : ''}. Check it against your records, then confirm.</span></div>`;
+      const b = [];
+      if(cl.fileName) b.push(btn('View receipt', 'hlth_viewFeeReceipt()'));
+      if(canVer){ b.push(btn('Confirm payment received', 'hlth_openPaidModal()', true)); b.push(btn('Not received', 'hlth_rejectClaim()')); }
+      if(canReq || canVer) b.push(btn('Cancel request', 'hlth_cancelFee()'));
+      if(b.length) h += `<div class="btn-row" style="justify-content:flex-start; gap:10px; margin-top:8px;">${b.join('')}</div>`;
+    } else if(st === 'expired'){
+      h += `<div class="status-banner warn"><span>The ${esc(money(f.amount))} payment request expired with the event and is no longer due.</span></div>`;
+    } else {
+      h += `<div class="status-banner good"><span>Paid <strong>${esc(money(f.amount))}</strong> on ${esc(f.paidDate)}${f.paidMethod ? ' (' + esc(f.paidMethod) + ')' : ''}. Receipt <strong>${esc(f.receiptNo)}</strong>. Confirmed by ${esc(f.confirmedBy || 'an officer')}.</span></div>`;
+      if(canVer && !c.visit) h += `<div class="btn-row" style="justify-content:flex-start; margin-top:8px;">${btn('Mark as not paid', 'hlth_unpayFee()')}</div>`;
+    }
+    return h + '</div>';
+  }
 
   // =====================================================================
   // Watch list (healthWatchlist:<agencyId>:<trn>) and flag requests (stored on the inspection record)
@@ -65492,7 +66006,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       }
     }
     const mon = monitoringOf(a);
-    if(sla.monitor.enabled && mon.required && !mon.visit && monitoringApplies(a) && sla.monitor.days >= 0){
+    if(sla.monitor.enabled && mon.required && !mon.expired && !mon.visit && monitoringApplies(a) && sla.monitor.days >= 0){
       const last = endOfDay(a.endDate || a.date);
       if(last != null){
         const due = last + sla.monitor.days * DAY;
@@ -65534,6 +66048,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     $('hlth_slaMonitorOn').checked = !!st.sla.monitor.enabled; $('hlth_slaMonitorDays').value = st.sla.monitor.days;
     $('hlth_monPatronsOn').checked = !!st.monitoring.patronsEnabled; $('hlth_monPatronsThr').value = st.monitoring.patronThreshold;
     $('hlth_monVenuesOn').checked = !!st.monitoring.venuesEnabled;
+    if($('hlth_monFeeAmount')){ $('hlth_monFeeAmount').value = st.monitoring.feeAmount ? st.monitoring.feeAmount : ''; $('hlth_monFeeInstr').value = st.monitoring.feeInstructions || ''; $('hlth_monFeeBank').value = st.monitoring.feeBankDetails || ''; }
     renderMonPreview(); renderVenues();
   }
   function renderMonPreview(){
@@ -65554,7 +66069,10 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const thr = parseInt($('hlth_monPatronsThr').value, 10);
     const pOn = $('hlth_monPatronsOn').checked;
     if(pOn && (isNaN(thr) || thr < 1 || thr > 1000000)){ toast('Enter a patron threshold of 1 or more.'); return; }
-    hlthSettings.monitoring = { patronsEnabled: pOn, patronThreshold: isNaN(thr) ? hlthSettings.monitoring.patronThreshold : thr, venuesEnabled: $('hlth_monVenuesOn').checked };
+    const fee = parseFloat($('hlth_monFeeAmount').value);
+    if($('hlth_monFeeAmount').value !== '' && (isNaN(fee) || fee < 0)){ toast('Enter the default fee as an amount of 0 or more.'); return; }
+    hlthSettings.monitoring = { patronsEnabled: pOn, patronThreshold: isNaN(thr) ? hlthSettings.monitoring.patronThreshold : thr, venuesEnabled: $('hlth_monVenuesOn').checked,
+      feeAmount: isNaN(fee) ? 0 : Math.round(fee * 100) / 100, feeInstructions: $('hlth_monFeeInstr').value.trim(), feeBankDetails: $('hlth_monFeeBank').value.trim() };
     try{ await saveSettingsDoc(); }catch(e){ toast('Could not save right now. Please try again.'); return; }
     await audit('settings.monitoring', `Enhanced Health Monitoring rules: patrons ${pOn ? 'on, threshold ' + hlthSettings.monitoring.patronThreshold : 'off'}; listed venues ${hlthSettings.monitoring.venuesEnabled ? 'on' : 'off'}.`, null);
     toast('Monitoring rules saved.'); renderMonPreview();
@@ -65683,8 +66201,8 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     if(!monitoringApplies(a)) return '';
     const i = hlthInspections[a.appNumber]; const c = monitoringOf(a); const v = c.visit;
     const canFlag = can('monitoring.toggle') && !a.closed;
-    const canVisit = c.required && !v && i && i.assignedToId && canVisitOn(i);
-    const badge = v ? '<span class="badge badge-green" style="margin-left:8px; font-size:11px;">Visit recorded</span>' : c.required ? '<span class="badge badge-red" style="margin-left:8px; font-size:11px;">Required</span>' : '';
+    const canVisit = c.required && !c.expired && !v && !feeBlocksVisit(a) && i && i.assignedToId && canVisitOn(i);
+    const badge = v ? '<span class="badge badge-green" style="margin-left:8px; font-size:11px;">Visit recorded</span>' : c.expired ? '<span class="badge badge-gray" style="margin-left:8px; font-size:11px;">Expired</span>' : c.required ? '<span class="badge badge-red" style="margin-left:8px; font-size:11px;">Required</span>' : '';
     let h = `<div class="official-card" id="hlth_monCard"><h4>Enhanced Health Monitoring${badge}</h4>
       <p class="col-desc">Large or listed events need an extra inspector visit on the day of the event, besides the inspection beforehand.</p>
       <label style="display:flex; gap:10px; align-items:center; font-size:14px; font-weight:600; margin:10px 0;${(!canFlag || v) ? ' opacity:.8;' : ''}">
@@ -65693,14 +66211,17 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       const chips = c.reasons.map(r => `<span class="badge badge-amber" style="font-size:11.5px; margin:2px 6px 2px 0;">${esc(reasonText(r))}</span>`).join('');
       const why = c.source === 'auto' ? `Flagged automatically by your department's rules:${chips ? ' <span style="display:inline-block;">' + chips + '</span>' : ''}`
         : `Flagged by ${esc(c.flaggedBy || 'a supervisor')}${c.flaggedAt ? ' on ' + esc(String(c.flaggedAt).slice(0,10)) : ''}.`;
-      if(!v){
+      if(!v && c.expired){
+        h += `<div class="status-banner warn" style="margin-top:6px;"><span>${why} The event (${dateLabel(a)}) expired without a decision, so this monitoring request has expired too. No event-day visit is needed.</span></div>`;
+      } else if(!v){
         h += `<div class="status-banner warn" style="margin-top:6px;"><span>${why} An inspector must record a visit made on the day of the event (${dateLabel(a)}). The Municipal Corporation can see this flag.</span></div>`;
       } else {
         h += `<div class="status-banner ${v.result === 'Satisfactory' ? 'good' : 'bad'}" style="margin-top:6px;"><span>Event-day visit on <strong>${esc(v.date)} at ${esc(v.time)}</strong>: <strong>${esc(v.result)}</strong>. Recorded by ${esc(v.recordedBy || 'an inspector')}${v.recordedAt ? ' on ' + esc(v.recordedAt.slice(0,16).replace('T', ', ')) : ''}.${v.note ? ' Note: ' + esc(v.note) : ''}</span></div>`;
         if(can('monitoring.toggle')) h += `<div class="btn-row" style="justify-content:flex-start; margin-top:10px;"><button class="btn btn-sm" onclick="hlth_undoMonVisit()">Remove visit record</button></div>`;
       }
+      h += feeBlockHtml(a, c);
       if(canVisit) h += `<div class="btn-row" style="justify-content:flex-start; margin-top:12px;"><button class="btn btn-primary" onclick="hlth_openMonModal()">Record event-day visit</button></div>`;
-      else if(!v && !(i && i.assignedToId)) h += '<p style="font-size:12.5px; color:var(--text-muted); margin:10px 0 0;">Assign an inspector above; they will record the visit here.</p>';
+      else if(!v && !c.expired && !(i && i.assignedToId)) h += '<p style="font-size:12.5px; color:var(--text-muted); margin:10px 0 0;">Assign an inspector above; they will record the visit here.</p>';
     } else if(c.clearedBy){
       h += `<p style="font-size:12.5px; color:var(--text-muted); margin:0;">Flag removed by ${esc(c.clearedBy)}${c.clearedAt ? ' on ' + esc(String(c.clearedAt).slice(0,10)) : ''}.</p>`;
     } else {
@@ -65793,7 +66314,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       <div class="detail-grid">
         <div id="hlth_submissionColumn">
           <div class="panel">
-            <div class="panel-head"><h2>${esc(a.appNumber)}</h2><div>${stateBadge(a)}${mon.required && monitoringApplies(a) ? ' <span class="badge badge-red">Enhanced monitoring</span>' : ''}${a.status === 'Expired' ? ' <span class="badge badge-amber">Expired</span>' : ''}</div></div>
+            <div class="panel-head"><h2>${esc(a.appNumber)}</h2><div>${stateBadge(a)}${mon.required && monitoringApplies(a) ? (mon.expired ? ' <span class="badge badge-gray">Monitoring expired</span>' : ' <span class="badge badge-red">Enhanced monitoring</span>') : ''}${monitoringApplies(a) ? feeBadge(a) : ''}${a.status === 'Expired' ? ' <span class="badge badge-amber">Expired</span>' : ''}</div></div>
             ${a.paymentReversed ? `<div class="status-banner warn"><span>The municipal fee payment for this application is no longer verified. It stays here because work has already started; confirm with the Municipal Corporation before going further.</span></div>` : ''}
             ${slaHits.length ? `<div class="status-banner bad"><span>SLA missed: ${slaHits.map(b => esc(b.stage) + ' (' + esc(fmtOver(b.over)) + ' overdue)').join('; ')}.</span></div>` : ''}
             ${detailRow('Municipal application status', esc(a.status))}
