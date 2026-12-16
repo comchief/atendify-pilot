@@ -384,6 +384,21 @@
   }
   .upload-icon svg{ width:16px; height:16px; }
   .upload-title{ font-weight:600; font-size:14.5px; }
+  /* Small (i) button that opens a short explanation (see atdToggleInfoTip). */
+  .info-tip{ display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; padding:0; margin:0 0 0 6px;
+    border:0; background:transparent; color: var(--primary, #4338ca); border-radius:50%; cursor:pointer; vertical-align:middle; flex:none; }
+  .info-tip svg{ width:18px; height:18px; display:block; }
+  .info-tip:hover{ background: var(--blue-tint, #eef2ff); }
+  .info-tip:focus-visible{ outline:2px solid var(--primary, #4338ca); outline-offset:2px; }
+  .info-tip[aria-expanded="true"]{ background: var(--blue-tint, #eef2ff); }
+  .info-tip-pop{ position:fixed; z-index:100000; max-width:min(320px, calc(100vw - 24px)); padding:14px 16px; border-radius:12px;
+    background: var(--bg, #fff); color: var(--text, #1a1a1a); border:1px solid var(--border, #d8dde6); box-shadow:0 12px 32px rgba(0,0,0,.2);
+    font-size:13.5px; line-height:1.55; font-weight:400; text-align:left; }
+  .info-tip-pop .itp-title{ font-weight:700; font-size:14px; margin:0 24px 6px 0; }
+  .info-tip-pop .itp-close{ position:absolute; top:6px; right:8px; border:0; background:transparent; font-size:20px; line-height:1; cursor:pointer; color: var(--text-muted, #667085); padding:2px 6px; }
+  .info-tip-pop::before{ content:''; position:absolute; top:-6px; left:var(--itp-arrow, 20px); width:10px; height:10px; transform:rotate(45deg);
+    background: var(--bg, #fff); border-left:1px solid var(--border, #d8dde6); border-top:1px solid var(--border, #d8dde6); }
+  .info-tip-pop.above::before{ top:auto; bottom:-6px; transform:rotate(225deg); }
   .upload-sub{ font-size: 13px; color: var(--text-muted); margin-top:2px; }
   .upload-row input[type=file]{ display:none; }
 
@@ -7297,6 +7312,45 @@
     }
   };
 
+  // ---- (i) information buttons ----
+  // <button class="info-tip" data-title="..." data-tip="..." onclick="atdToggleInfoTip(event, this)"> opens a small
+  // explanation beside it. One popover at a time; it closes on a click elsewhere, Escape, scrolling or resizing.
+  (function(){
+    let pop = null, owner = null, openedAt = 0;
+    function close(){ if(pop){ pop.remove(); pop = null; } if(owner){ owner.setAttribute('aria-expanded', 'false'); owner = null; } }
+    window.atdCloseInfoTip = close;
+    window.atdToggleInfoTip = function(ev, btn){
+      if(ev){ ev.preventDefault(); ev.stopPropagation(); }
+      if(owner === btn){ close(); return; }
+      close();
+      pop = document.createElement('div');
+      pop.className = 'info-tip-pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', btn.getAttribute('data-title') || 'More information');
+      const t = document.createElement('div'); t.className = 'itp-title'; t.textContent = btn.getAttribute('data-title') || '';
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'itp-close'; x.setAttribute('aria-label', 'Close'); x.innerHTML = '&times;';
+      x.onclick = function(e){ e.stopPropagation(); const b = owner; close(); if(b) b.focus(); };
+      const p = document.createElement('div'); p.textContent = btn.getAttribute('data-tip') || '';
+      if(t.textContent) pop.appendChild(t); pop.appendChild(x); pop.appendChild(p);
+      document.body.appendChild(pop);
+      owner = btn; openedAt = Date.now(); btn.setAttribute('aria-expanded', 'true');
+      const r = btn.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+      let left = Math.min(Math.max(12, r.left + r.width / 2 - 26), window.innerWidth - pw - 12);
+      let top = r.bottom + 10, above = false;
+      if(top + ph > window.innerHeight - 12 && r.top - ph - 10 > 12){ top = r.top - ph - 10; above = true; }
+      pop.style.left = left + 'px'; pop.style.top = top + 'px';
+      pop.style.setProperty('--itp-arrow', Math.max(10, Math.min(pw - 24, r.left + r.width / 2 - left - 5)) + 'px');
+      if(above) pop.classList.add('above');
+    };
+    document.addEventListener('click', function(e){ if(pop && !pop.contains(e.target) && e.target !== owner && !(owner && owner.contains(e.target))) close(); });
+    document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && pop){ const b = owner; close(); if(b) b.focus(); } });
+    window.addEventListener('resize', close);
+    // Only a scroll of the page (or of something holding the button) closes it, and not the instant it opened.
+    window.addEventListener('scroll', function(e){
+      if(!pop || Date.now() - openedAt < 400) return;
+      const t = e.target;
+      if(t === document || t === document.documentElement || t === document.body || (t && t.contains && owner && t.contains(owner))) close();
+    }, true);
+  })();
+
   // Enhanced Security (large events): does the JCF division covering this
   // municipality require an in-person visit for an event of this size? Returns
   // the flag object to put on the filing, or null. The database makes the same
@@ -9884,7 +9938,7 @@
         <div class="section-title">License Type</div>
         <div class="yesno" style="margin-bottom:28px;">
           <label><input type="radio" name="licenseType" value="Annual" id="licAnnual"> Annual license</label>
-          <label><input type="radio" name="licenseType" value="Special" id="licSpecial"> Special event license</label>
+          <label><input type="radio" name="licenseType" value="Special" id="licSpecial"> Special event license<button type="button" class="info-tip" data-title="Special event license" data-tip="Choose this option for one day events. Choose Annual if you are applying for a license for a business place, etc." aria-label="More information about the special event license" aria-expanded="false" onclick="atdToggleInfoTip(event, this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="11"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button></label>
         </div>
 
         <div id="annualFields" class="hidden">
@@ -10129,7 +10183,7 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M12 4l-4 4M12 4l4 4"/><path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
             </div>
             <div>
-              <div class="upload-title">Proof of ownership/authorization</div>
+              <div class="upload-title">Proof of ownership/authorization<button type="button" class="info-tip" data-title="Proof of ownership/authorization" data-tip="If the venue is your home or business place, provide a utility bill or document showing ownership. For a rented venue, get a letter or rental receipt from the owner." aria-label="More information about proof of ownership or authorization" aria-expanded="false" onclick="atdToggleInfoTip(event, this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="11"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button></div>
               <div class="upload-sub" id="ownershipLabel">Click to upload document</div>
             </div>
             <input type="file" id="fileOwnership" onchange="fileChosen(this,'ownershipLabel')">
@@ -14995,7 +15049,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         </div>
 
         <div>
-          <div class="id-flyer-box-title">Proof of Ownership/Authorization</div>
+          <div class="id-flyer-box-title">Proof of Ownership/Authorization<button type="button" class="info-tip" data-title="Proof of ownership/authorization" data-tip="If the venue is your home or business place, provide a utility bill or document showing ownership. For a rented venue, get a letter or rental receipt from the owner." aria-label="More information about proof of ownership or authorization" aria-expanded="false" onclick="atdToggleInfoTip(event, this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="11"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button></div>
           <div id="permissionLetterFromPoaTag" class="from-poa-tag hidden">✓ From your POA application</div>
           <div class="flyer-upload-box" id="permissionLetterBox" onclick="document.getElementById('permissionLetterFile').click()">
             <div id="permissionLetterPreviewWrap">
