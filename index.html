@@ -3528,6 +3528,29 @@
 .hlth-tabs{display:flex;gap:6px;margin:0 0 14px;flex-wrap:wrap}
 .hlth-tab{border:1px solid var(--border);background:var(--surface,#fff);color:var(--text-muted);font:inherit;font-size:14px;font-weight:600;padding:8px 16px;border-radius:999px;cursor:pointer}
 .hlth-tab.active{background:var(--primary,#4338ca);border-color:var(--primary,#4338ca);color:#fff}
+.hlth-pipe{display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));gap:8px}
+.hlth-pipe-step{text-align:left;border:1px solid var(--border);background:var(--panel,#fff);color:var(--text);border-radius:10px;padding:12px 14px;font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.hlth-pipe-step:hover{border-color:var(--blue,#2563eb)}
+.hlth-pipe-step:focus-visible{outline:2px solid var(--blue,#2563eb);outline-offset:2px}
+.hlth-pipe-step .pn{font-size:26px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.hlth-pipe-step .pl{font-size:13px;font-weight:600}
+.hlth-pipe-step .po{font-size:11.5px;color:var(--text-muted);line-height:1.35}
+.hlth-pipe-step.mine{border-color:var(--blue,#2563eb);box-shadow:inset 0 0 0 1px var(--blue,#2563eb)}
+.hlth-pipe-step.zero .pn{color:var(--text-muted);font-weight:600}
+.hlth-pipe-step.warn .pn{color:#b45309}
+.hlth-chain{list-style:none;margin:12px 0 10px;padding:0;display:flex;flex-direction:column}
+.hlth-chain li{position:relative;display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0 6px 24px;font-size:13px;color:var(--text-muted)}
+.hlth-chain li small{font-size:12px;font-weight:400;text-align:right;overflow-wrap:anywhere}
+.hlth-chain li::before{content:"";position:absolute;left:0;top:10px;width:11px;height:11px;border-radius:50%;border:2px solid var(--border);background:var(--panel,#fff);box-sizing:border-box}
+.hlth-chain li::after{content:"";position:absolute;left:5px;top:23px;bottom:-9px;width:2px;background:var(--border)}
+.hlth-chain li:last-child::after{display:none}
+.hlth-chain li.done{color:var(--text)}
+.hlth-chain li.done::before{background:#16a34a;border-color:#16a34a}
+.hlth-chain li.done::after{background:#16a34a}
+.hlth-chain li.current{color:var(--text);font-weight:600}
+.hlth-chain li.current::before{background:var(--blue,#2563eb);border-color:var(--blue,#2563eb);box-shadow:0 0 0 3px var(--blue-tint,#dbeafe)}
+.hlth-chain li.current.warn::before{background:#d97706;border-color:#d97706;box-shadow:0 0 0 3px #fef3c7}
+.hlth-chain .sr{position:absolute;left:-9999px}
 #hlth_usersBody td.row-actions{display:table-cell;text-align:right;white-space:nowrap}
 #hlth_usersBody td.row-actions .btn{margin-left:6px}
 .hlth-perm-table th.pc,.hlth-perm-table td.pc{text-align:center;width:104px}
@@ -4783,7 +4806,7 @@
     // section (Section 4's "existing Noise Abatement Notices/conditions"
     // upload) — same flat top-level shape as the five fields already here,
     // so it needs no special handling beyond being named in this list.
-    healthInspection: ['formData'],
+    healthInspection: ['formData', 'recFormData'],
     jcfApplicationFiles: ['photoIdFileData', 'flyerFileData', 'permissionLetterFileData', 'jamsFileData', 'jcapFileData', 'noiseNoticeFileData', 'spiritLicenseFileData']
   };
   var OFFLOAD_THRESHOLD_BYTES = 100 * 1024;
@@ -16642,9 +16665,10 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         <h2>Every application that needs a health inspection, in one place.</h2>
         <p>See each application your municipal corporation receives that requires Ministry of Health approval, assign it to an inspector, and keep the inspection form and result on record.</p>
         <div class="login-visual-roles">
-          <div><span class="dot"></span> Director — owns the account, manages supervisors and inspectors</div>
-          <div><span class="dot"></span> Supervisor — assigns applications to inspectors and reviews results</div>
-          <div><span class="dot"></span> Inspector — carries out the inspection and uploads the form</div>
+          <div><span class="dot"></span> Medical Officer of Health — owns the department and oversees every case</div>
+          <div><span class="dot"></span> Chief Officer and Deputy Chief — assign cases to Supervisors and give the final approvals</div>
+          <div><span class="dot"></span> Supervisor — assigns inspectors and reviews their recommendations</div>
+          <div><span class="dot"></span> Inspector — carries out the inspection and submits a recommendation</div>
         </div>
       </div>
     </div>
@@ -16681,7 +16705,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
         <div class="login-demo-hint" style="cursor:pointer; text-decoration:underline;" role="button" tabindex="0" onclick="atdOpenForgotPassword('hlth_loginEmail')" onkeydown="if(event.key==='Enter'){atdOpenForgotPassword('hlth_loginEmail')}">Forgot your password?</div>
 
-        <div class="login-demo-hint" id="hlth_signupHint" style="cursor:pointer; text-decoration:underline;" onclick="hlth_attemptSignup()">First time signing in? Create your password with this email (your Director must have added you first).</div>
+        <div class="login-demo-hint" id="hlth_signupHint" style="cursor:pointer; text-decoration:underline;" onclick="hlth_attemptSignup()">First time signing in? Create your password with this email (the Medical Officer of Health or a Chief must have added you first).</div>
         <div class="login-demo-hint" id="hlth_demoHint"></div>
       </div>
     </div>
@@ -16799,16 +16823,28 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
           <h2 id="hlth_dashTitle">Dashboard</h2>
           <button class="btn btn-sm" onclick="hlth_renderDashboard(true)">&#8635; Refresh</button>
         </div>
+        <div id="hlth_dashAlerts"></div>
         <div class="stat-grid" id="hlth_statGrid"></div>
-        <div class="panel">
-          <div class="panel-head"><h2 id="hlth_dashListTitle">Needs attention</h2></div>
+        <div id="hlth_dashChain"></div>
+        <div class="panel" id="hlth_dashActionPanel" style="margin-bottom:18px;">
+          <div class="panel-head"><h2 id="hlth_dashListTitle">Needs my action</h2></div>
           <div style="overflow-x:auto;">
             <table>
-              <thead><tr><th>Application</th><th>Applicant</th><th>Event / business</th><th>Event date</th><th>Inspector</th><th>Inspection</th><th></th></tr></thead>
+              <thead><tr><th>Application</th><th>Applicant</th><th>Event / business</th><th>Event date</th><th>Supervisor / inspector</th><th>Stage</th><th></th></tr></thead>
               <tbody id="hlth_dashBody"></tbody>
             </table>
           </div>
         </div>
+        <div class="panel" id="hlth_dashOpenPanel" style="margin-bottom:18px;">
+          <div class="panel-head"><h2 id="hlth_dashOpenTitle">Also in progress</h2></div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>Application</th><th>Applicant</th><th>Event / business</th><th>Event date</th><th>Supervisor / inspector</th><th>Stage</th><th></th></tr></thead>
+              <tbody id="hlth_dashOpenBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="panel" id="hlth_dashTeamPanel"><div id="hlth_dashTeam"></div></div>
       </div>
 
       <!-- ===== APPLICATIONS ===== -->
@@ -16822,16 +16858,21 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
           <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
             <input type="search" id="hlth_appsSearch" placeholder="Search by number, applicant or event" style="flex:1; min-width:220px; padding:10px 12px; border:1px solid var(--border); border-radius:8px; font:inherit; background:var(--panel, #fff); color:var(--text);" oninput="hlth_renderApplications()">
             <select id="hlth_appsFilter" onchange="hlth_renderApplications()" style="min-width:190px;">
-              <option value="all">All inspections</option>
-              <option value="unassigned">Awaiting assignment</option>
-              <option value="assigned">Assigned</option>
+              <option value="all">All stages</option>
+              <option value="unrouted">Awaiting supervisor</option>
+              <option value="with-supervisor">With supervisor (needs an inspector)</option>
+              <option value="inspection">With inspector</option>
+              <option value="returned">Returned to inspector</option>
+              <option value="review-supervisor">Supervisor review</option>
+              <option value="review-deputy">Deputy Chief review</option>
+              <option value="review-chief">Chief Officer review</option>
               <option value="monitor">Enhanced monitoring</option>
               <option value="sla">SLA missed</option>
             </select>
           </div>
           <div style="overflow-x:auto;">
             <table>
-              <thead><tr><th>Application</th><th>Applicant</th><th>Event / business</th><th>Event date</th><th>Venue</th><th>Inspector</th><th>Inspection</th><th></th></tr></thead>
+              <thead><tr><th>Application</th><th>Applicant</th><th>Event / business</th><th>Event date</th><th>Venue</th><th>Supervisor / inspector</th><th>Stage</th><th></th></tr></thead>
               <tbody id="hlth_appsBody"></tbody>
             </table>
           </div>
@@ -16938,7 +16979,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
           <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 14px;">Everyone with a login to your department. What each person can do depends on their role; see Roles &amp; permissions.</p>
           <div style="overflow-x:auto;">
             <table>
-              <thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Assigned</th><th></th></tr></thead>
+              <thead><tr><th>Name</th><th>Role</th><th>Reports to / team</th><th>Email</th><th>Open work</th><th></th></tr></thead>
               <tbody id="hlth_usersBody"></tbody>
             </table>
           </div>
@@ -16951,12 +16992,12 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
               <button class="btn btn-primary" id="hlth_permSaveBtn" onclick="hlth_savePerms()">Save permissions</button>
             </div>
           </div>
-          <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 6px;">Choose what Supervisors and Inspectors can do in your department. The Director always has every permission. Changes reach people the next time they open a page or sign in.</p>
+          <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 6px;">Choose what each role can do in your department. The Medical Officer of Health oversees the department but is not in the inspection or approval line. Changes reach people the next time they open a page or sign in.</p>
           <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 14px;" id="hlth_permMeta"></p>
           <div class="status-banner bad hidden" id="hlth_permError" style="margin-bottom:12px;"><span></span></div>
           <div style="overflow-x:auto;">
             <table class="hlth-perm-table">
-              <thead><tr><th>Permission</th><th class="pc">Director</th><th class="pc">Supervisor</th><th class="pc">Inspector</th></tr></thead>
+              <thead><tr><th>Permission</th><th class="pc">Medical Officer of Health</th><th class="pc">Chief Officer</th><th class="pc">Deputy Chief</th><th class="pc">Supervisor</th><th class="pc">Inspector</th></tr></thead>
               <tbody id="hlth_permBody"></tbody>
             </table>
           </div>
@@ -17095,10 +17136,16 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       </div>
       <div class="field-group">
         <label for="hlth_userRole">Role</label>
-        <select id="hlth_userRole">
+        <select id="hlth_userRole" onchange="hlth_userRoleChanged()">
           <option>Supervisor</option>
           <option>Inspector</option>
         </select>
+      </div>
+      <div class="field-group hidden" id="hlth_userSupWrap">
+        <label for="hlth_userSup">Reports to (Supervisor)</label>
+        <select id="hlth_userSup"></select>
+        <div class="field-hint hidden" id="hlth_userSupNone" style="font-size:12.5px; color:var(--text-muted); margin-top:4px;">There is no active Supervisor yet. Add the Supervisor first, then add their inspectors.</div>
+        <div class="field-hint" style="font-size:12.5px; color:var(--text-muted); margin-top:4px;">The Supervisor assigns this inspector their cases and reviews their recommendations.</div>
       </div>
       <div class="modal-actions">
         <button class="btn" onclick="hlth_closeUserModal()">Cancel</button>
@@ -17110,8 +17157,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
   <!-- Record inspection -->
   <div class="modal-overlay hidden" id="hlth_inspectModal">
     <div class="modal-box">
-      <h3>Record inspection</h3>
-      <p class="modal-sub" id="hlth_inspectSub">Upload the completed inspection form and record the result.</p>
+      <h3 id="hlth_inspectTitle">Submit recommendation</h3>
+      <p class="modal-sub" id="hlth_inspectSub">Upload the completed inspection form and recommend a result.</p>
       <div class="field-group">
         <label for="hlth_inspectDate">Date of inspection <span class="required-mark">*</span></label>
         <input type="date" id="hlth_inspectDate">
@@ -17133,7 +17180,24 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       <div id="hlth_inspectError" class="info-banner warn hidden"></div>
       <div class="modal-actions">
         <button class="btn" onclick="hlth_closeInspectModal()">Cancel</button>
-        <button class="btn btn-primary" id="hlth_inspectSaveBtn" onclick="hlth_saveInspection()">Save inspection</button>
+        <button class="btn btn-primary" id="hlth_inspectSaveBtn" onclick="hlth_saveInspection()">Submit recommendation</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Approve or reject a recommendation -->
+  <div class="modal-overlay hidden" id="hlth_reviewModal">
+    <div class="modal-box">
+      <h3 id="hlth_reviewTitle">Approve recommendation</h3>
+      <p class="modal-sub" id="hlth_reviewSub"></p>
+      <div class="field-group">
+        <label for="hlth_reviewNote" id="hlth_reviewNoteLabel">Notes (optional)</label>
+        <textarea id="hlth_reviewNote" data-no-capitalize rows="4" maxlength="800" placeholder="Anything the next person should know"></textarea>
+      </div>
+      <div id="hlth_reviewError" class="info-banner warn hidden"></div>
+      <div class="modal-actions">
+        <button class="btn" onclick="hlth_closeReview()">Cancel</button>
+        <button class="btn btn-primary" id="hlth_reviewBtn" onclick="hlth_submitReview()">Approve</button>
       </div>
     </div>
   </div>
@@ -49676,7 +49740,7 @@ function muni_buildApplicationTimeline(a){
   // ---- Health Department inspection and monitoring, if any ----
   const hInfo = (window.muniHealthInfo || {})[a.appNumber];
   if(hInfo) (hInfo.history || []).filter(h => ['assigned', 'unassigned', 'recorded', 'recalled', 'monitoring'].indexOf(h.action) !== -1).forEach(h =>
-    add(h.at, 'Health Department' + (h.role ? ' (' + muni_escapeHtml(h.role) + ')' : ''), `${muni_escapeHtml(h.detail || h.action || '')}${h.by ? ' \u2014 ' + muni_escapeHtml(h.by) : ''}`));
+    add(h.at, 'Health Department' + (h.role ? ' (' + muni_escapeHtml(h.role === 'Director' ? 'Medical Officer of Health' : h.role) + ')' : ''), `${muni_escapeHtml(h.detail || h.action || '')}${h.by ? ' \u2014 ' + muni_escapeHtml(h.by) : ''}`));
 
   entries.sort((x, y) => new Date(x.iso) - new Date(y.iso));
   return entries;
@@ -52807,7 +52871,7 @@ async function muni_applyHealthInspections(fetched){
       try{ const r = await window.storage.get(key, true); if(r && r.value){ const f = JSON.parse(r.value); if(f && f.appNumber) window.muniHealthFees[f.appNumber] = f; } }catch(e){}
     }
   }catch(e){}
-  Object.keys(insp).forEach(k => { const c = Object.assign({}, insp[k]); delete c.formData; delete c.flagRequests; window.muniHealthInfo[k] = c; });
+  Object.keys(insp).forEach(k => { const c = Object.assign({}, insp[k]); delete c.formData; delete c.flagRequests; delete c.recFormData; delete c.recommendation; delete c.reviews; delete c.returned; window.muniHealthInfo[k] = c; });
   if(!Object.keys(insp).length) return;
   for(const f of fetched){
     const rec = f.rec;
@@ -55105,7 +55169,7 @@ async function saveAgency(){
       // A Health Department gets a Director record and invite, the same way a
       // JCF division gets its Chief. The Director then adds supervisors and inspectors.
       const director = await window.atdProvisionHealthDirector(record);
-      admin_showToast(`Agency account created. Director login ready: ${director.email} — ask them to click "Create your password" on the Health Department login screen.`);
+      admin_showToast(`Agency account created. Medical Officer of Health login ready: ${director.email} — ask them to click "Create your password" on the Health Department login screen.`);
     } else {
       admin_showToast(`Agency account created. Ask them to open their login screen and choose "Create your password" with ${email}.`);
     }
@@ -64019,6 +64083,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     hlth_userModal: 'hlth_closeUserModal',
     hlth_archiveModal: 'hlth_closeArchive',
     hlth_inspectModal: 'hlth_closeInspectModal',
+    hlth_reviewModal: 'hlth_closeReview',
     hlth_monModal: 'hlth_closeMonModal',
     hlth_flagModal: 'hlth_closeFlagModal',
     hlth_declineModal: 'hlth_closeDecline',
@@ -64256,7 +64321,11 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   'use strict';
   const HLTH_DOC = 'Ministry of Health Approval';
   const HLTH_DOC_LEGACY = 'Health Certification';
-  const ROLE_DIRECTOR = 'Director', ROLE_SUPERVISOR = 'Supervisor', ROLE_INSPECTOR = 'Inspector';
+  const ROLE_DIRECTOR = 'Director', ROLE_CHIEF = 'Chief Officer', ROLE_DEPUTY = 'Deputy Chief', ROLE_SUPERVISOR = 'Supervisor', ROLE_INSPECTOR = 'Inspector';
+  // The account owner is stored as 'Director' (so existing accounts and server rules keep working) and shown as the Medical Officer of Health.
+  const ROLE_LABEL = { Director: 'Medical Officer of Health' };
+  const roleLabel = r => ROLE_LABEL[r] || r || '';
+  const STAFF_ROLES = [ROLE_CHIEF, ROLE_DEPUTY, ROLE_SUPERVISOR, ROLE_INSPECTOR];
   const HLTH_DEMO_PASSWORD = 'Password@123';
   const MAX_FORM_BYTES = 8 * 1024 * 1024;
 
@@ -64272,6 +64341,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   let hlthLoadedOnce = false;
   let hlthSettings = null;
   let hlthReassignApp = null;
+  let hlthReassignSupApp = null;
   let hlthVenues = [];
   let hlthWatch = [];
   let hlthFlagCtx = null;
@@ -64289,15 +64359,22 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   const isDirector = () => !!hlthCurrentUser && hlthCurrentUser.role === ROLE_DIRECTOR;
   const isSupervisor = () => !!hlthCurrentUser && hlthCurrentUser.role === ROLE_SUPERVISOR;
   const isInspector = () => !!hlthCurrentUser && hlthCurrentUser.role === ROLE_INSPECTOR;
-  // ---- Permissions: the Director decides what Supervisors and Inspectors may do ----
+  const isChief = () => !!hlthCurrentUser && hlthCurrentUser.role === ROLE_CHIEF;
+  const isDeputy = () => !!hlthCurrentUser && hlthCurrentUser.role === ROLE_DEPUTY;
+  // ---- Permissions: the Medical Officer of Health decides what each role may do ----
   const PERM_GROUPS = [
     { group: 'Users', items: [
-      { key: 'users.manage', label: 'Create and manage users', desc: 'Add, edit, suspend and delete Supervisor and Inspector accounts.' } ] },
+      { key: 'users.manage', label: 'Create and manage users', desc: 'Add, edit, suspend and delete staff accounts, and set which Supervisor each Inspector reports to.' } ] },
     { group: 'Inspections', items: [
-      { key: 'applications.viewAll', label: 'View all applications', desc: 'See every referred application. Without this, a person sees only what is assigned to them.' },
-      { key: 'inspections.assign', label: 'Assign and reassign inspections', desc: 'Give an application to an inspector, or move it to another one.' },
-      { key: 'inspections.record', label: 'Record and recall inspections', desc: 'Record a passed or failed result, and recall it, on their own assigned applications.' },
-      { key: 'inspections.recordAny', label: 'Act on other inspectors\u2019 work', desc: 'Also record inspections and visits on applications assigned to someone else.' } ] },
+      { key: 'applications.viewAll', label: 'View all applications', desc: 'See every referred application. Without this, a Supervisor sees only the cases assigned to them and an Inspector only their own.' },
+      { key: 'applications.assignSupervisor', label: 'Assign applications to Supervisors', desc: 'Send a referred application to a Supervisor, or move it to another one. Needs "View all applications".' },
+      { key: 'inspections.assign', label: 'Assign inspectors', desc: 'Give a case to one of the inspectors who report to its Supervisor, or move it to another one.' },
+      { key: 'inspections.record', label: 'Submit recommendations', desc: 'Submit a pass or fail recommendation, with the inspection form, on their own assigned applications, and withdraw it while it waits for the Supervisor.' },
+      { key: 'inspections.recordAny', label: 'Act on other inspectors’ work', desc: 'Also record event-day monitoring visits on applications assigned to someone else.' } ] },
+    { group: 'Approval chain', items: [
+      { key: 'recommendations.supervisor', label: 'Review as Supervisor', desc: 'Approve or reject the recommendations of their own inspectors. A rejection needs notes and sends the case back to the inspector.' },
+      { key: 'recommendations.deputy', label: 'Approve as Deputy Chief', desc: 'Approve or reject a recommendation the Supervisor has approved. A rejection goes straight back to the inspector.' },
+      { key: 'recommendations.chief', label: 'Give the final approval as Chief Officer', desc: 'The last step. Approving sends the result to the Municipal Corporation. Also lets them recall a final result.' } ] },
     { group: 'Enhanced Health Monitoring', items: [
       { key: 'monitoring.toggle', label: 'Turn monitoring on or off', desc: 'Require or remove Enhanced Health Monitoring, and remove a recorded visit.' },
       { key: 'monitoring.visit', label: 'Record event-day visits', desc: 'Record the extra visit made on the day of the event, on their own assigned applications.' },
@@ -64318,17 +64395,21 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   ];
   const PERM_KEYS = PERM_GROUPS.reduce((a, g) => a.concat(g.items.map(i => i.key)), []);
   const PERM_DEFAULTS = {
-    Supervisor: ['applications.viewAll','inspections.assign','inspections.record','inspections.recordAny','monitoring.toggle','monitoring.visit','monitoring.requestPayment','monitoring.verifyPayment','flags.request','flags.direct','flags.decide','watchlist.view','sla.view','reports.view','reports.export'],
+    'Chief Officer': ['users.manage','applications.viewAll','applications.assignSupervisor','recommendations.chief','monitoring.toggle','monitoring.requestPayment','monitoring.verifyPayment','flags.direct','flags.decide','watchlist.view','sla.view','reports.view','reports.export','archive.manage','settings.manage'],
+    'Deputy Chief': ['users.manage','applications.viewAll','applications.assignSupervisor','recommendations.deputy','monitoring.toggle','monitoring.requestPayment','monitoring.verifyPayment','flags.direct','flags.decide','watchlist.view','sla.view','reports.view','reports.export'],
+    Supervisor: ['inspections.assign','inspections.recordAny','recommendations.supervisor','monitoring.toggle','monitoring.visit','monitoring.requestPayment','monitoring.verifyPayment','flags.request','flags.direct','flags.decide','watchlist.view','sla.view','reports.view','reports.export'],
     Inspector: ['inspections.record','monitoring.visit','flags.request']
   };
+  // The Medical Officer of Health owns and oversees the department but is not part of the inspection or approval line.
+  const MOH_OUT = ['inspections.record','recommendations.supervisor','recommendations.deputy','recommendations.chief'];
   let hlthPerms = null;
   let hlthAppsView = 'pending'; // which Applications list is open: pending | approved | rejected
   const appsPageOf = v => v === 'approved' ? 'approved' : v === 'rejected' ? 'rejected' : v === 'expired' ? 'expired' : 'applications';
   // Which list an application belongs to: a recorded result wins; otherwise one whose event date has passed is Expired.
   const viewOfApp = a => { const st = stateOf(a); return st === 'passed' ? 'approved' : st === 'failed' ? 'rejected' : (a.status === 'Expired' ? 'expired' : 'pending'); };
   function defaultPerms(){
-    const out = { Supervisor: {}, Inspector: {}, updatedBy: '', updatedAt: '' };
-    ['Supervisor','Inspector'].forEach(r => PERM_KEYS.forEach(k => { out[r][k] = PERM_DEFAULTS[r].indexOf(k) !== -1; }));
+    const out = { updatedBy: '', updatedAt: '' };
+    STAFF_ROLES.forEach(r => { out[r] = {}; PERM_KEYS.forEach(k => { out[r][k] = PERM_DEFAULTS[r].indexOf(k) !== -1; }); });
     return out;
   }
   async function loadPerms(){
@@ -64338,18 +64419,28 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       const r = await window.storage.get(`healthDept:${hlthCurrentBranch.id}:permissions`, true);
       if(r && r.value){
         const sv = JSON.parse(r.value);
-        ['Supervisor','Inspector'].forEach(role => PERM_KEYS.forEach(k => { if(sv.roles && sv.roles[role] && typeof sv.roles[role][k] === 'boolean') d[role][k] = sv.roles[role][k]; }));
+        STAFF_ROLES.forEach(role => PERM_KEYS.forEach(k => { if(sv.roles && sv.roles[role] && typeof sv.roles[role][k] === 'boolean') d[role][k] = sv.roles[role][k]; }));
         d.updatedBy = sv.updatedBy || ''; d.updatedAt = sv.updatedAt || '';
       }
     }catch(e){}
   }
   const can = key => {
     if(!hlthCurrentUser) return false;
-    if(isDirector()) return true;
+    if(isDirector()) return MOH_OUT.indexOf(key) === -1;
     const m = hlthPerms && hlthPerms[hlthCurrentUser.role];
     return !!(m && m[key]);
   };
-  const mineOnly = () => !!hlthCurrentUser && !can('applications.viewAll');
+  // How much of the department's work this person sees: everything, their Supervisor cases, or only their own assignments.
+  const supOfInspector = id => { const u = hlthUsers.find(x => String(x.id) === String(id)); return u ? u.supervisorId : null; };
+  const isMyCase = i => {
+    if(!i || !hlthCurrentUser) return false;
+    const me = String(hlthCurrentUser.id);
+    if(i.supervisorId) return String(i.supervisorId) === me;
+    return !!(i.assignedToId && String(supOfInspector(i.assignedToId) || '') === me);
+  };
+  const scope = () => !hlthCurrentUser ? 'mine' : can('applications.viewAll') ? 'all' : (isSupervisor() || can('inspections.assign')) ? 'team' : 'mine';
+  const mineOnly = () => scope() === 'mine';
+  const teamOnly = () => scope() === 'team';
   const isMine = i => !!(i && hlthCurrentUser && i.assignedToId && String(i.assignedToId) === String(hlthCurrentUser.id));
   const canRecordOn = i => can('inspections.record') && (isMine(i) || can('inspections.recordAny'));
   const canVisitOn = i => can('monitoring.visit') && (isMine(i) || can('inspections.recordAny'));
@@ -64406,7 +64497,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     $('hlth_navSla').classList.toggle('hidden', !can('sla.view'));
     $('hlth_navReports').classList.toggle('hidden', !can('reports.view'));
     $('hlth_navArchive').classList.toggle('hidden', !can('archive.manage'));
-    $('hlth_navAppsLabel').textContent = mineOnly() ? 'My assignments' : 'Applications';
+    $('hlth_navAppsLabel').textContent = mineOnly() ? 'My assignments' : teamOnly() ? 'My team\u2019s cases' : 'Applications';
   }
   async function enterShellAsUser(user, branchId){
     hlthCurrentUser = user;
@@ -64418,7 +64509,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     $('hlth_sidebarBranch').textContent = hlthCurrentBranch ? hlthCurrentBranch.name : '—';
     $('hlth_sidebarAvatar').textContent = (user.name || '?').charAt(0).toUpperCase();
     $('hlth_sidebarUserName').textContent = user.name;
-    $('hlth_sidebarUserRole').textContent = user.role;
+    $('hlth_sidebarUserRole').textContent = roleLabel(user.role);
     applyNavPerms();
     goPage('dashboard');
     startNotifications();
@@ -64453,7 +64544,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
           try{ hlthUsers = await window.atdLoadHealthUsers(); }catch(e){}
           const user = hlthUsers.find(u => String(u.agencyId) === String(branchId) && String(u.email).toLowerCase() === email);
           if(!user) throw new Error('Signed in and correctly provisioned, but no matching staff record was found for this department.');
-          if(user.status !== 'Active') throw new Error('This account has been suspended. Contact your Director for access.');
+          if(user.status !== 'Active') throw new Error('This account has been suspended. Contact the Medical Officer of Health for access.');
           errorBox.classList.add('hidden');
           if(window.atdRecordLoginAttempt) await window.atdRecordLoginAttempt('hlth', email, true);
           if(window.ATDBackend.logSession) await window.ATDBackend.logSession('hlth');
@@ -64479,7 +64570,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
         if(window.atdLogAudit) await window.atdLogAudit({ portal: 'hlth', actor: user.email, actorRole: user.role, action: 'login.success', details: `${user.name} signed in.`, muniId: jurisdictionMuniIdFor(branchId) });
         await enterShellAsUser(user, branchId);
       } else if(user && user.status !== 'Active'){
-        await fail('This account has been suspended. Contact your Director for access.', `${user.name}'s account is suspended.`, user.role);
+        await fail('This account has been suspended. Contact the Medical Officer of Health for access.', `${user.name}'s account is suspended.`, user.role);
       } else {
         await fail('Invalid department, email, or password.');
       }
@@ -64591,6 +64682,15 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     if(can('monitoring.verifyPayment') && hlthLoadedOnce){
       hlthApps.forEach(a => { if(feeState(a) === 'submitted'){ const cl = claimOf(a); breaches.push({ key: null, id: 'fee-' + a.appNumber, type: 'health-fee-claim', message: `${a.appNumber}: the applicant reports paying the ${money(feeOf(a).amount)} monitoring fee (reference ${cl.reference}). Confirm it.`, appNumber: a.appNumber, createdAt: cl.submittedAt, read: false }); } });
     }
+    if(hlthLoadedOnce){
+      hlthApps.forEach(a => {
+        const i = hlthInspections[a.appNumber]; if(!i || a.closed) return;
+        const st = myReviewStage(i); const ph = phaseOfRec(i);
+        if(st) breaches.push({ key: null, id: 'rev-' + a.appNumber + '-' + st + '-' + i.recommendation.round, type: 'health-review', message: `${a.appNumber}: waiting for your approval (${i.recommendation.result.toLowerCase()} recommended by ${i.recommendation.submittedByName}).`, appNumber: a.appNumber, createdAt: i.recommendation.submittedAt, read: false });
+        else if(ph === 'returned' && isMine(i) && can('inspections.record')) breaches.push({ key: null, id: 'ret-' + a.appNumber + '-' + i.returned.round, type: 'health-review', message: `${a.appNumber}: your recommendation was rejected by the ${STAGE_ROLE[i.returned.stage] || 'reviewer'}. Resubmit it.`, appNumber: a.appNumber, createdAt: i.returned.at, read: false });
+        else if(ph === 'with-supervisor' && canAssignInspectorOn(i) && isMyCase(i)) breaches.push({ key: null, id: 'need-' + a.appNumber, type: 'health-assigned', message: `${a.appNumber}: assigned to you. Choose an inspector.`, appNumber: a.appNumber, createdAt: i.supervisorAssignedAt || null, read: false });
+      });
+    }
     out.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     hlthNotifs = breaches.concat(out);
     renderNotifBell();
@@ -64651,15 +64751,15 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   // Applications whose municipal fee was verified recently and have not been picked up yet. One record per
   // application (fixed id), written by the first person who can assign work; the Municipal portal writes the same record.
   async function referralNotices(){
-    if(!can('inspections.assign') || !hlthLoadedOnce) return;
+    if(!can('applications.assignSupervisor') || !hlthLoadedOnce) return;
     const cutoff = Date.now() - 7 * 86400000;
     for(const a of hlthApps){
-      if(a.closed || a.paymentReversed || stateOf(a) !== 'unassigned') continue;
+      if(a.closed || a.paymentReversed || phaseOf(a) !== 'unrouted') continue;
       const at = a.src && a.src.paymentVerifiedAt ? new Date(a.src.paymentVerifiedAt).getTime() : 0;
       if(!at || at < cutoff) continue;
       const id = 'ref-' + a.appNumber;
       try{ const ex = await window.storage.get(`notification:${hlthCurrentBranch.id}:${id}`, true); if(ex && ex.value) continue; }catch(e){}
-      await hlthNotify('inspections.assign', 'health-referral', `${a.appNumber} (${a.title || a.applicant}) is ready for inspection. Municipal fee verified.`, a.appNumber, null, id);
+      await hlthNotify('applications.assignSupervisor', 'health-referral', `${a.appNumber} (${a.title || a.applicant}) is ready to be assigned to a Supervisor. Municipal fee verified.`, a.appNumber, null, id);
     }
   }
 
@@ -64744,9 +64844,9 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   }
   function appCsvRow(a){
     const i = hlthInspections[a.appNumber]; const m = monitoringApplies(a) ? monitoringOf(a) : null;
-    return [a.appNumber, a.applicant, a.title, a.eventType || '', a.date || '', a.venue || '', a.src.submittedDate || '', i && i.assignedToName || '', OUT_LABEL[stateOf(a)], i && i.inspectionDate || '', m && m.required ? (m.visit ? 'Visit: ' + m.visit.result : m.expired ? 'Expired' : 'Visit due') : 'Not required', m && m.required ? feeLabel(a) : ''];
+    return [a.appNumber, a.applicant, a.title, a.eventType || '', a.date || '', a.venue || '', a.src.submittedDate || '', i && i.supervisorName || '', i && i.assignedToName || '', phaseOf(a) === 'final' ? OUT_LABEL[stateOf(a)] : PHASES[phaseOf(a)].label, i && i.inspectionDate || '', m && m.required ? (m.visit ? 'Visit: ' + m.visit.result : m.expired ? 'Expired' : 'Visit due') : 'Not required', m && m.required ? feeLabel(a) : ''];
   }
-  const APP_CSV_HEAD = ['Application #', 'Applicant', 'Event', 'Event type', 'Event date', 'Venue', 'Submitted', 'Inspector', 'Inspection', 'Inspection date', 'Monitoring', 'Monitoring fee'];
+  const APP_CSV_HEAD = ['Application #', 'Applicant', 'Event', 'Event type', 'Event date', 'Venue', 'Submitted', 'Supervisor', 'Inspector', 'Stage', 'Inspection date', 'Monitoring', 'Monitoring fee'];
   window.hlth_exportReport = function(){
     if(!can('reports.export')){ toast("You don't have permission to export reports."); return; }
     const d = repData(); const r = repRange();
@@ -64820,7 +64920,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const el = $('hlth_page-' + (isList ? 'applications' : page)); if(el) el.classList.remove('hidden');
     const navPage = page === 'appdetail' ? appsPageOf(hlthAppsView) : page;
     document.querySelectorAll('#shell-hlth .nav-item').forEach(n => n.classList.toggle('active', n.dataset.page === navPage));
-    const titles = { dashboard: 'Dashboard', applications: mineOnly() ? 'My assignments' : 'Applications', approved: 'Approved applications', rejected: 'Rejected applications', expired: 'Expired applications', appdetail: 'Application details', watchlist: 'Watch list', sla: 'SLA breaches', settings: 'Monitoring & SLA policy', reports: 'Reports', archive: 'Archive', users: 'Users & Roles', profile: 'Profile' };
+    const titles = { dashboard: 'Dashboard', applications: mineOnly() ? 'My assignments' : teamOnly() ? 'My team\u2019s cases' : 'Applications', approved: 'Approved applications', rejected: 'Rejected applications', expired: 'Expired applications', appdetail: 'Application details', watchlist: 'Watch list', sla: 'SLA breaches', settings: 'Monitoring & SLA policy', reports: 'Reports', archive: 'Archive', users: 'Users & Roles', profile: 'Profile' };
     $('hlth_topbarTitle').textContent = titles[page] || 'Dashboard';
     if(page === 'dashboard') renderDashboard();
     if(isList) loadApplications().then(renderApplications);
@@ -64943,14 +65043,39 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     if(i.status === 'Failed') return 'failed';
     return 'assigned';
   }
+  // ---- Where a case is in the chain ----
+  // unrouted -> with-supervisor -> inspection -> review-supervisor -> review-deputy -> review-chief -> final
+  // A rejection sends it to 'returned' (back with the inspector, who must resubmit).
+  const PHASES = {
+    'unrouted': { label: 'Awaiting supervisor', cls: 'badge-gray', owner: 'Chief Officer or Deputy Chief assigns a Supervisor' },
+    'with-supervisor': { label: 'With supervisor', cls: 'badge-gray', owner: 'Supervisor assigns an inspector' },
+    'inspection': { label: 'With inspector', cls: 'badge-blue', owner: 'Inspector inspects and recommends' },
+    'returned': { label: 'Returned to inspector', cls: 'badge-amber', owner: 'Inspector resubmits the recommendation' },
+    'review-supervisor': { label: 'Supervisor review', cls: 'badge-blue', owner: 'Supervisor approves or rejects' },
+    'review-deputy': { label: 'Deputy Chief review', cls: 'badge-blue', owner: 'Deputy Chief approves or rejects' },
+    'review-chief': { label: 'Chief Officer review', cls: 'badge-blue', owner: 'Chief Officer gives the final approval' },
+    'final': { label: 'Decided', cls: 'badge-green', owner: 'Result sent to the Municipal Corporation' }
+  };
+  const PHASE_ORDER = ['unrouted','with-supervisor','inspection','returned','review-supervisor','review-deputy','review-chief'];
+  function phaseOfRec(i){
+    if(i && i.recommendation && i.recommendation.stage) return 'review-' + i.recommendation.stage;
+    if(i && (i.status === 'Passed' || i.status === 'Failed')) return 'final';
+    if(!i || (!i.supervisorId && !i.assignedToId)) return 'unrouted';
+    if(!i.assignedToId) return 'with-supervisor';
+    if(i.returned) return 'returned';
+    return 'inspection';
+  }
+  const phaseOf = a => phaseOfRec(hlthInspections[a.appNumber]);
   function stateBadge(app){
-    const s = stateOf(app);
-    return { unassigned: '<span class="badge badge-gray">Awaiting assignment</span>', assigned: '<span class="badge badge-blue">Assigned</span>',
-      passed: '<span class="badge badge-green">Passed</span>', failed: '<span class="badge badge-red">Failed</span>' }[s];
+    const s = stateOf(app); const ph = phaseOf(app); const p = PHASES[ph];
+    if(ph === 'final') return s === 'passed' ? '<span class="badge badge-green">Passed</span>' : '<span class="badge badge-red">Failed</span>';
+    return `<span class="badge ${p.cls}" title="${esc(p.owner)}">${esc(p.label)}</span>`;
   }
   function visibleApps(){
-    if(mineOnly()) return hlthApps.filter(a => { const i = hlthInspections[a.appNumber]; return i && String(i.assignedToId) === String(hlthCurrentUser.id); });
-    return hlthApps;
+    const sc = scope();
+    if(sc === 'all') return hlthApps;
+    if(sc === 'team') return hlthApps.filter(a => isMyCase(hlthInspections[a.appNumber]));
+    return hlthApps.filter(a => { const i = hlthInspections[a.appNumber]; return i && String(i.assignedToId) === String(hlthCurrentUser.id); });
   }
   function dateLabel(a){
     if(!a.date) return '—';
@@ -64964,8 +65089,8 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       <td>${esc(a.title)}${a.isAnnual ? '<div class="cell-sub">Annual licence</div>' : (a.eventType && a.title !== a.eventType ? `<div class="cell-sub">${esc(a.eventType)}</div>` : '')}</td>
       <td>${dateLabel(a)}</td>
       ${withVenue ? `<td>${esc(a.venue || '—')}</td>` : ''}
-      <td>${i && i.assignedToName ? esc(i.assignedToName) : '<span style="color:var(--text-muted);">Not assigned</span>'}</td>
-      <td>${stateBadge(a)}${i && i.inspectionDate ? `<div class="cell-sub">${esc(i.inspectionDate)}</div>` : ''}</td>
+      <td>${i && i.supervisorName ? `<div>${esc(i.supervisorName)}</div>` : ''}${i && i.assignedToName ? `<div class="${i.supervisorName ? 'cell-sub' : ''}">${esc(i.assignedToName)}</div>` : (i && i.supervisorName ? '<div class="cell-sub">No inspector yet</div>' : '<span style="color:var(--text-muted);">Not assigned</span>')}</td>
+      <td>${stateBadge(a)}${i && i.inspectionDate && phaseOf(a) === 'final' ? `<div class="cell-sub">${esc(i.inspectionDate)}</div>` : ''}</td>
       <td class="row-actions"><button class="btn btn-sm btn-primary" onclick="hlth_openApp('${esc(a.appNumber)}')">Open</button></td>
     </tr>`;
   }
@@ -64993,9 +65118,10 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       $('hlth_appsTitle').textContent = 'Rejected applications';
       $('hlth_appsSub').textContent = (mineOnly() ? 'Your inspections that failed.' : 'Applications whose health inspection failed.') + ' Open one to record a new inspection or recall the result.';
     } else {
-      $('hlth_appsTitle').textContent = mineOnly() ? 'My assignments' : 'Applications requiring a health inspection';
+      $('hlth_appsTitle').textContent = mineOnly() ? 'My assignments' : teamOnly() ? 'My team\u2019s cases' : 'Applications requiring a health inspection';
       $('hlth_appsSub').textContent = mineOnly()
         ? 'Applications your supervisor has assigned to you for inspection. Passed, failed and expired ones move to Approved, Rejected and Expired.'
+        : teamOnly() ? 'Applications assigned to you, and the inspections your inspectors are carrying out. Passed, failed and expired ones move to Approved, Rejected and Expired.'
         : `Applications referred by ${jurisdictionMuni() ? jurisdictionMuni().name : 'the linked municipal corporation'}: those that list Ministry of Health Approval among their required documents and whose municipal fee payment has been verified. Passed, failed and expired ones move to Approved, Rejected and Expired.`;
     }
     const rows = visibleApps().filter(a => {
@@ -65003,30 +65129,103 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       if(viewOfApp(a) !== view) return false;
       if(f === 'monitor'){ if(!(monitoringApplies(a) && monitoringOf(a).required)) return false; }
       else if(f === 'sla'){ if(!slaBreachesFor(a, Date.now()).length) return false; }
+      else if(PHASES[f]){ if(phaseOf(a) !== f) return false; }
       else if(f !== 'all' && st !== f) return false;
       if(q && ![a.appNumber, a.applicant, a.title, a.eventType, a.venue].join(' ').toLowerCase().includes(q)) return false;
       return true;
     });
-    const empty = view === 'expired' ? 'No applications have expired.' : view === 'approved' ? 'No inspections have passed yet.' : view === 'rejected' ? 'No inspections have failed.' : (mineOnly() ? 'Nothing is waiting for your inspection.' : 'No applications match.');
+    const empty = view === 'expired' ? 'No applications have expired.' : view === 'approved' ? 'No inspections have passed yet.' : view === 'rejected' ? 'No inspections have failed.' : (mineOnly() ? 'Nothing is waiting for your inspection.' : teamOnly() ? 'No cases are assigned to you right now.' : 'No applications match.');
     body.innerHTML = rows.length ? rows.map(a => appRow(a, true)).join('')
       : `<tr><td colspan="8"><div class="empty-state" style="padding:20px 0;">${empty}</div></td></tr>`;
     updateNavCounts();
   }
   window.hlth_renderApplications = renderApplications;
 
+  // What, if anything, this person has to do on a case right now.
+  function dashAction(a){
+    const i = hlthInspections[a.appNumber]; const ph = phaseOf(a);
+    if(a.closed) return null;
+    if(ph === 'unrouted' && can('applications.assignSupervisor')) return 'Assign Supervisor';
+    if(ph === 'with-supervisor' && canAssignInspectorOn(i)) return 'Assign inspector';
+    if((ph === 'inspection' || ph === 'returned') && i && isMine(i) && can('inspections.record')) return ph === 'returned' ? 'Resubmit' : 'Inspect';
+    if(ph.indexOf('review-') === 0 && myReviewStage(i)) return 'Review';
+    return null;
+  }
+  function myPhases(){
+    const set = {};
+    if(isDirector()) return set;
+    if(can('applications.assignSupervisor')) set['unrouted'] = 1;
+    if(can('inspections.assign')) set['with-supervisor'] = 1;
+    if(can('inspections.record')){ set['inspection'] = 1; set['returned'] = 1; }
+    ['supervisor','deputy','chief'].forEach(st => { if(can('recommendations.' + st)) set['review-' + st] = 1; });
+    return set;
+  }
+  function dashRow(a, label){
+    const i = hlthInspections[a.appNumber];
+    return `<tr><td><strong>${esc(a.appNumber)}</strong></td><td>${esc(a.applicant)}</td><td>${esc(a.title)}</td><td>${dateLabel(a)}</td>
+      <td>${i && i.supervisorName ? `<div>${esc(i.supervisorName)}</div>` : ''}${i && i.assignedToName ? `<div class="${i.supervisorName ? 'cell-sub' : ''}">${esc(i.assignedToName)}</div>` : (i && i.supervisorName ? '<div class="cell-sub">No inspector yet</div>' : '<span style="color:var(--text-muted);">Not assigned</span>')}</td>
+      <td>${stateBadge(a)}</td>
+      <td class="row-actions"><button class="btn btn-sm btn-primary" onclick="hlth_openApp('${esc(a.appNumber)}')">${esc(label || 'Open')}</button></td></tr>`;
+  }
+  function pipelineHtml(list){
+    const counts = {}; PHASE_ORDER.forEach(p => { counts[p] = 0; });
+    let passed = 0, failed = 0;
+    list.forEach(a => { if(a.closed) return; const ph = phaseOf(a); if(ph === 'final'){ if(stateOf(a) === 'passed') passed++; else failed++; } else counts[ph]++; });
+    const mine = myPhases();
+    const step = (k, n, label, owner) => `<button type="button" class="hlth-pipe-step${mine[k] ? ' mine' : ''}${n ? '' : ' zero'}${k === 'returned' && n ? ' warn' : ''}" onclick="hlth_goStage('${k}')" aria-label="${esc(label)}: ${n}. ${esc(owner)}"><div class="pn">${n}</div><div class="pl">${esc(label)}</div><div class="po">${esc(owner)}</div></button>`;
+    return `<div class="panel" style="margin-bottom:18px;"><div class="panel-head"><h2>Where the cases are</h2></div>
+      <p style="font-size:13.5px; color:var(--text-muted); margin:-6px 0 12px;">Every open case moves left to right: a Supervisor is chosen, an inspector inspects and recommends, then the Supervisor, Deputy Chief and Chief Officer each approve before the result goes to the Municipal Corporation.${isDirector() ? '' : ' Steps outlined in blue are yours to act on.'}</p>
+      <div class="hlth-pipe">${PHASE_ORDER.map(k => step(k, counts[k], PHASES[k].label, PHASES[k].owner)).join('')}${step('final', passed + failed, 'Decided', `${passed} passed · ${failed} failed`)}</div></div>`;
+  }
+  function workloadHtml(list){
+    const staff = myStaff(); const all = scope() === 'all';
+    const sups = staff.filter(u => u.role === ROLE_SUPERVISOR && u.status === 'Active' && (all || String(u.id) === String(hlthCurrentUser.id)));
+    const insps = staff.filter(u => u.role === ROLE_INSPECTOR && u.status === 'Active' && (all || String(u.supervisorId || '') === String(hlthCurrentUser.id)));
+    const recs = list.map(a => ({ a, i: hlthInspections[a.appNumber] })).filter(x => x.i);
+    const n = (fn) => recs.filter(x => !x.a.closed && fn(x.i)).length;
+    const fin = (fn, st) => recs.filter(x => fn(x.i) && x.i.status === st && phaseOfRec(x.i) === 'final').length;
+    let h = '';
+    if(all){
+      h += `<div class="panel-head"><h2>Supervisors</h2></div><div style="overflow-x:auto; margin-bottom:18px;"><table><thead><tr><th>Supervisor</th><th>Inspectors</th><th>Needs an inspector</th><th>With inspectors</th><th>Under review</th><th>Passed</th><th>Failed</th></tr></thead><tbody>
+      ${sups.length ? sups.map(u => { const mineRec = i => String(i.supervisorId || '') === String(u.id);
+        return `<tr><td><strong>${esc(u.name)}</strong></td><td>${staff.filter(x => x.role === ROLE_INSPECTOR && String(x.supervisorId || '') === String(u.id)).length}</td><td>${n(i => mineRec(i) && phaseOfRec(i) === 'with-supervisor')}</td><td>${n(i => mineRec(i) && (phaseOfRec(i) === 'inspection' || phaseOfRec(i) === 'returned'))}</td><td>${n(i => mineRec(i) && phaseOfRec(i).indexOf('review-') === 0)}</td><td>${fin(mineRec, 'Passed')}</td><td>${fin(mineRec, 'Failed')}</td></tr>`; }).join('')
+        : '<tr><td colspan="7"><div class="empty-state" style="padding:16px 0;">No Supervisor has been added yet.</div></td></tr>'}</tbody></table></div>`;
+    }
+    h += `<div class="panel-head"><h2>${all ? 'Inspectors' : 'My inspectors'}</h2></div><div style="overflow-x:auto;"><table><thead><tr><th>Inspector</th>${all ? '<th>Reports to</th>' : ''}<th>With the inspector</th><th>Returned</th><th>In review</th><th>Passed</th><th>Failed</th></tr></thead><tbody>
+      ${insps.length ? insps.map(u => { const mineRec = i => String(i.assignedToId || '') === String(u.id);
+        const sup = staff.find(x => String(x.id) === String(u.supervisorId || ''));
+        return `<tr><td><strong>${esc(u.name)}</strong></td>${all ? `<td>${sup ? esc(sup.name) : '<span class="badge badge-amber">Not linked</span>'}</td>` : ''}<td>${n(i => mineRec(i) && phaseOfRec(i) === 'inspection')}</td><td>${n(i => mineRec(i) && phaseOfRec(i) === 'returned')}</td><td>${n(i => mineRec(i) && phaseOfRec(i).indexOf('review-') === 0)}</td><td>${fin(mineRec, 'Passed')}</td><td>${fin(mineRec, 'Failed')}</td></tr>`; }).join('')
+        : `<tr><td colspan="${all ? 7 : 6}"><div class="empty-state" style="padding:16px 0;">${all ? 'No inspector has been added yet.' : 'No inspectors report to you yet. Ask the Medical Officer of Health, Chief Officer or Deputy Chief to link them.'}</div></td></tr>`}</tbody></table></div>`;
+    return h;
+  }
+  function dashAlertsHtml(){
+    if(!(canManageStaff() || isDirector())) return '';
+    const staff = myStaff().filter(u => u.status === 'Active'); const out = [];
+    const none = r => !staff.some(u => u.role === r);
+    if(none(ROLE_CHIEF)) out.push('There is no active Chief Officer. Recommendations will wait at the final approval step until one is added.');
+    if(none(ROLE_DEPUTY)) out.push('There is no active Deputy Chief. Recommendations will wait at the Deputy Chief step until one is added.');
+    if(none(ROLE_SUPERVISOR)) out.push('There is no active Supervisor, so applications cannot be assigned yet.');
+    const loose = staff.filter(u => u.role === ROLE_INSPECTOR && !staff.some(x => x.role === ROLE_SUPERVISOR && String(x.id) === String(u.supervisorId || '')));
+    if(loose.length) out.push(`${loose.length} inspector${loose.length === 1 ? ' is' : 's are'} not linked to a Supervisor (${loose.slice(0, 4).map(u => esc(u.name)).join(', ')}${loose.length > 4 ? '…' : ''}). Link ${loose.length === 1 ? 'them' : 'each one'} from Users &amp; Roles so a Supervisor can assign them cases.`);
+    return out.map(m => `<div class="status-banner warn" style="margin-bottom:10px;"><span>${m}</span></div>`).join('');
+  }
   async function renderDashboard(force){
     if(!hlthCurrentUser) return;
     const grid = $('hlth_statGrid');
     grid.innerHTML = '<div class="stat-card"><div class="sc-value">' + (window.atdLoadingHtml ? window.atdLoadingHtml('', 16) : '…') + '</div><div class="sc-label">Loading</div></div>';
+    try{ hlthUsers = await window.atdLoadHealthUsers(); }catch(e){}
     await loadApplications(!!force);
-    const mine = visibleApps();
+    const sc = scope(); const mine = visibleApps();
     const open = mine.filter(a => !a.closed);
-    const count = s => mine.filter(a => stateOf(a) === s).length;
-    const cards = mineOnly()
-      ? [['Waiting for my inspection', open.filter(a => stateOf(a) === 'assigned').length], ['Passed', count('passed')], ['Failed', count('failed')], ['All assigned to me', mine.length]]
-      : [['Awaiting assignment', open.filter(a => stateOf(a) === 'unassigned').length], ['Assigned, not yet inspected', open.filter(a => stateOf(a) === 'assigned').length], ['Passed', count('passed')], ['Failed', count('failed')],
-         ['Enhanced monitoring, visit due', mine.filter(a => { const m = monitoringOf(a); return monitoringApplies(a) && m.required && !m.expired && !m.visit; }).length], ['SLA targets missed', allBreaches().length]];
-    $('hlth_dashTitle').textContent = mineOnly() ? 'My dashboard' : 'Dashboard';
+    const nPh = (...ph) => open.filter(a => ph.indexOf(phaseOf(a)) !== -1).length;
+    const fin = st => mine.filter(a => phaseOf(a) === 'final' && stateOf(a) === st).length;
+    const visitDue = mine.filter(a => { const m = monitoringOf(a); return monitoringApplies(a) && m.required && !m.expired && !m.visit; }).length;
+    const cards = sc === 'mine'
+      ? [['Waiting for my inspection', nPh('inspection')], ['Returned to me', nPh('returned')], ['Waiting for review', nPh('review-supervisor','review-deputy','review-chief')], ['Passed', fin('passed')], ['Failed', fin('failed')]]
+      : sc === 'team'
+      ? [['Need an inspector', nPh('with-supervisor')], ['With my inspectors', nPh('inspection')], ['Returned to inspectors', nPh('returned')], ['Waiting for my review', open.filter(a => myReviewStage(hlthInspections[a.appNumber])).length], ['With Deputy Chief or Chief', nPh('review-deputy','review-chief')], ['Passed', fin('passed')], ['Failed', fin('failed')], ['Monitoring, visit due', visitDue]]
+      : [['Awaiting a Supervisor', nPh('unrouted')], ['With supervisors and inspectors', nPh('with-supervisor','inspection','returned')], ['In the approval chain', nPh('review-supervisor','review-deputy','review-chief')], ['Returned to inspectors', nPh('returned')], ['Passed', fin('passed')], ['Failed', fin('failed')], ['Monitoring, visit due', visitDue], ['SLA targets missed', allBreaches().length]];
+    $('hlth_dashTitle').textContent = sc === 'mine' ? 'My dashboard' : isDirector() ? 'Department overview' : sc === 'team' ? 'My team’s dashboard' : 'Dashboard';
     grid.innerHTML = cards.map(([label, val]) => `
       <div class="stat-card">
         <div class="sc-top"><div class="sc-icon" style="background:var(--blue-tint); color:var(--blue);">
@@ -65035,16 +65234,33 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
         <div class="sc-value">${val}</div>
         <div class="sc-label">${esc(label)}</div>
       </div>`).join('');
-    const attention = open.filter(a => mineOnly() ? stateOf(a) === 'assigned' : (stateOf(a) === 'unassigned' || stateOf(a) === 'assigned' || stateOf(a) === 'failed'));
-    attention.sort((a,b) => String(a.date || '9999').localeCompare(String(b.date || '9999')));
-    $('hlth_dashListTitle').textContent = mineOnly() ? 'Waiting for my inspection' : 'Needs attention';
-    $('hlth_dashBody').innerHTML = attention.length ? attention.slice(0, 12).map(a => {
-      const i = hlthInspections[a.appNumber];
-      return `<tr><td><strong>${esc(a.appNumber)}</strong></td><td>${esc(a.applicant)}</td><td>${esc(a.title)}</td><td>${dateLabel(a)}</td>
-        <td>${i && i.assignedToName ? esc(i.assignedToName) : '<span style="color:var(--text-muted);">Not assigned</span>'}</td><td>${stateBadge(a)}</td>
-        <td class="row-actions"><button class="btn btn-sm btn-primary" onclick="hlth_openApp('${esc(a.appNumber)}')">Open</button></td></tr>`;
-    }).join('') : `<tr><td colspan="7"><div class="empty-state" style="padding:20px 0;">Nothing needs attention right now.</div></td></tr>`;
+    $('hlth_dashAlerts').innerHTML = dashAlertsHtml();
+    $('hlth_dashChain').innerHTML = sc === 'mine' ? '' : pipelineHtml(mine);
+    // Needs my action
+    const act = open.map(a => ({ a, label: dashAction(a) })).filter(x => x.label);
+    act.sort((x, y) => String(x.a.date || '9999').localeCompare(String(y.a.date || '9999')));
+    $('hlth_dashActionPanel').classList.toggle('hidden', isDirector());
+    $('hlth_dashListTitle').textContent = 'Needs my action';
+    $('hlth_dashBody').innerHTML = act.length ? act.slice(0, 12).map(x => dashRow(x.a, x.label)).join('')
+      : `<tr><td colspan="7"><div class="empty-state" style="padding:20px 0;">Nothing needs your action right now.</div></td></tr>`;
+    // In progress (everything else that is still open)
+    const mineKeys = {}; act.forEach(x => { mineKeys[x.a.appNumber] = 1; });
+    let rest = open.filter(a => !mineKeys[a.appNumber] && phaseOf(a) !== 'final');
+    if(sc === 'mine') rest = rest.filter(a => phaseOf(a).indexOf('review-') === 0);
+    rest.sort((x, y) => PHASE_ORDER.indexOf(phaseOf(x)) - PHASE_ORDER.indexOf(phaseOf(y)) || String(x.date || '9999').localeCompare(String(y.date || '9999')));
+    $('hlth_dashOpenTitle').textContent = sc === 'mine' ? 'Waiting for review' : isDirector() ? 'Open cases across the chain' : 'Also in progress';
+    $('hlth_dashOpenBody').innerHTML = rest.length ? rest.slice(0, 12).map(a => dashRow(a)).join('') + (rest.length > 12 ? `<tr><td colspan="7" class="cell-sub" style="padding:10px 14px;">Showing 12 of ${rest.length}. Use Applications to see them all.</td></tr>` : '')
+      : `<tr><td colspan="7"><div class="empty-state" style="padding:20px 0;">Nothing else is in progress.</div></td></tr>`;
+    // Team workload
+    $('hlth_dashTeamPanel').classList.toggle('hidden', sc === 'mine');
+    if(sc !== 'mine') $('hlth_dashTeam').innerHTML = workloadHtml(mine);
   }
+  window.hlth_goStage = function(ph){
+    if(ph === 'final'){ goPage('approved'); return; }
+    goPage('applications');
+    const f = $('hlth_appsFilter'); if(f) f.value = ph;
+    renderApplications();
+  };
   window.hlth_renderDashboard = renderDashboard;
 
   // ---------------- Application detail ----------------
@@ -65053,11 +65269,12 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   function detailRow(label, val){ return `<div class="detail-row"><span class="detail-label">${esc(label)}</span><span class="detail-value">${val || '—'}</span></div>`; }
 
   function openApp(appNumber){
-    hlthActiveAppNumber = appNumber; hlthReassignApp = null;
+    hlthActiveAppNumber = appNumber; hlthReassignApp = null; hlthReassignSupApp = null;
     const a = hlthApps.find(x => x.appNumber === appNumber);
-    if(mineOnly()){
+    if(scope() !== 'all'){
       const i = hlthInspections[appNumber];
-      if(!a || !i || String(i.assignedToId) !== String(hlthCurrentUser.id)){ toast('That application is not assigned to you.'); return; }
+      const ok = scope() === 'team' ? isMyCase(i) : !!(i && String(i.assignedToId) === String(hlthCurrentUser.id));
+      if(!a || !ok){ toast(scope() === 'team' ? 'That application is not assigned to you or your team.' : 'That application is not assigned to you.'); return; }
     }
     if(a) hlthAppsView = viewOfApp(a);
     goPage('appdetail');
@@ -65084,6 +65301,67 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     rec.history = (rec.history || []).concat([{ at: new Date().toISOString(), by: hlthCurrentUser.name, role: hlthCurrentUser.role, action, detail }]).slice(-60);
   }
 
+  // ---------------- The chain: Supervisor -> Inspector -> recommendation -> Supervisor -> Deputy Chief -> Chief Officer ----------------
+  const STAGE_ROLE = { supervisor: 'Supervisor', deputy: 'Deputy Chief', chief: 'Chief Officer' };
+  const STAGE_NEXT = { supervisor: 'deputy', deputy: 'chief' };
+  function supervisors(){ return hlthUsers.filter(u => String(u.agencyId) === String(hlthCurrentBranch.id) && u.role === ROLE_SUPERVISOR && u.status === 'Active'); }
+  function teamOf(supId){ return inspectors().filter(u => String(u.supervisorId || '') === String(supId)); }
+  function openCasesOf(supId){
+    return hlthApps.filter(a => !a.closed).filter(a => { const i = hlthInspections[a.appNumber]; return i && String(i.supervisorId || '') === String(supId) && phaseOfRec(i) !== 'final'; }).length;
+  }
+  function canReviewStage(i, stage){
+    if(!i || !hlthCurrentUser || !i.recommendation || i.recommendation.stage !== stage) return false;
+    if(!can('recommendations.' + stage)) return false;
+    if(String(i.recommendation.submittedById) === String(hlthCurrentUser.id)) return false;
+    if(stage === 'supervisor' && i.supervisorId && String(i.supervisorId) !== String(hlthCurrentUser.id)) return false;
+    return true;
+  }
+  const myReviewStage = i => { const st = i && i.recommendation && i.recommendation.stage; return st && canReviewStage(i, st) ? st : null; };
+  const canAssignInspectorOn = i => !!i && can('inspections.assign') && (scope() === 'all' || isMyCase(i));
+  function audited(action, details, a){
+    if(window.atdLogAudit) return window.atdLogAudit({ portal: 'hlth', actor: hlthCurrentUser.email, actorRole: hlthCurrentUser.role, action, details, muniId: a ? a.muniId : jurisdictionMuniId() });
+  }
+
+  // ---- 1. Chief Officer / Deputy Chief give the case to a Supervisor ----
+  async function assignSupervisor(){
+    if(!can('applications.assignSupervisor')){ toast("You don't have permission to assign applications to Supervisors."); return; }
+    const a = hlthApps.find(x => x.appNumber === hlthActiveAppNumber); if(!a) return;
+    const sel = $('hlth_supSelect'); const uid = sel && sel.value;
+    if(!uid){ toast('Choose a Supervisor first.'); return; }
+    const sup = supervisors().find(u => String(u.id) === String(uid));
+    if(!sup){ toast('That Supervisor could not be found.'); return; }
+    const prev = hlthInspections[a.appNumber]; const ph = phaseOf(a);
+    if(a.closed){ toast('This application is ' + a.status.toLowerCase() + '. No further inspection is needed.'); return; }
+    if(ph.indexOf('review-') === 0){ toast('A recommendation is already with the approval chain. It cannot be moved to another Supervisor now.'); return; }
+    if(prev && prev.status === 'Passed'){ toast('This inspection has already passed.'); return; }
+    if(prev && prev.supervisorId && String(prev.supervisorId) === String(sup.id)){ toast('Already assigned to this Supervisor.'); return; }
+    const rec = ensureRec(a);
+    const before = prev && prev.supervisorName;
+    rec.supervisorId = sup.id; rec.supervisorName = sup.name; rec.supervisorEmail = sup.email;
+    rec.supervisorAssignedAt = new Date().toISOString(); rec.supervisorAssignedById = hlthCurrentUser.id; rec.supervisorAssignedByName = hlthCurrentUser.name;
+    let dropped = '';
+    if(rec.assignedToId){
+      const insp = hlthUsers.find(u => String(u.id) === String(rec.assignedToId));
+      if(!insp || String(insp.supervisorId || '') !== String(sup.id)){
+        dropped = rec.assignedToName; rec.assignedToId = null; rec.assignedToName = ''; rec.assignedToEmail = ''; rec.assignedAt = '';
+      }
+    }
+    pushHistory(rec, 'supervisor-assigned', (before ? `Moved from Supervisor ${before} to ${sup.name}.` : `Assigned to Supervisor ${sup.name}.`) + (dropped ? ` ${dropped} was taken off the case because they report to another Supervisor.` : ''));
+    try{ await writeInspection(rec); }
+    catch(e){ toast('Could not save the assignment right now. Please try again.'); return; }
+    await audited('inspection.supervisor-assigned', `${a.appNumber} assigned to Supervisor ${sup.name}.`, a);
+    hlthNotify(null, 'health-assigned', `${hlthCurrentUser.name} assigned ${a.appNumber} (${a.title || a.applicant}) to you. Choose an inspector from your team.`, a.appNumber, sup.email);
+    if(prev && prev.supervisorId && String(prev.supervisorId) !== String(sup.id)) hlthNotify(null, 'health-assigned', `${a.appNumber} was moved from you to Supervisor ${sup.name}.`, a.appNumber, prev.supervisorEmail || userEmailById(prev.supervisorId));
+    if(dropped && prev && prev.assignedToId) hlthNotify(null, 'health-assigned', `${a.appNumber} is no longer assigned to you; it moved to another Supervisor.`, a.appNumber, prev.assignedToEmail || userEmailById(prev.assignedToId));
+    toast('Assigned to ' + sup.name + '.');
+    hlthReassignSupApp = null;
+    renderDetail(); renderApplications();
+  }
+  window.hlth_assignSupervisor = assignSupervisor;
+  window.hlth_startReassignSup = function(){ if(!can('applications.assignSupervisor')) return; hlthReassignSupApp = hlthActiveAppNumber; renderDetail(); };
+  window.hlth_cancelReassignSup = function(){ hlthReassignSupApp = null; renderDetail(); };
+
+  // ---- 2. The Supervisor gives the case to one of their inspectors ----
   async function assignInspector(){
     if(!can('inspections.assign')){ toast("You don't have permission to assign inspections."); return; }
     const a = hlthApps.find(x => x.appNumber === hlthActiveAppNumber); if(!a) return;
@@ -65092,32 +65370,41 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const insp = hlthUsers.find(u => String(u.id) === String(uid) && u.role === ROLE_INSPECTOR && String(u.agencyId) === String(hlthCurrentBranch.id));
     if(!insp){ toast('That inspector could not be found.'); return; }
     const prev = hlthInspections[a.appNumber];
-    if(prev && prev.status === 'Passed'){ toast('This inspection has already passed.'); return; }
-    if(prev && prev.assignedToId && String(prev.assignedToId) === String(insp.id) && prev.status === 'Assigned'){ toast('Already assigned to this inspector.'); return; }
-    const rec = prev ? Object.assign({}, prev) : { appNumber: a.appNumber, muniId: a.muniId, healthAgencyId: hlthCurrentBranch.id, history: [] };
-    rec.status = 'Assigned';
+    if(a.closed){ toast('This application is ' + a.status.toLowerCase() + '. No further inspection is needed.'); return; }
+    if(!prev || (!prev.supervisorId && !prev.assignedToId)){ toast('This application has to be assigned to a Supervisor first.'); return; }
+    if(!canAssignInspectorOn(prev)){ toast('Only the Supervisor on this case can assign its inspector.'); return; }
+    if(phaseOf(a).indexOf('review-') === 0){ toast('A recommendation is waiting for review, so the inspector cannot be changed now.'); return; }
+    if(prev.status === 'Passed'){ toast('This inspection has already passed.'); return; }
+    if(prev.supervisorId && String(insp.supervisorId || '') !== String(prev.supervisorId)){ toast('That inspector does not report to this case’s Supervisor.'); return; }
+    if(prev.assignedToId && String(prev.assignedToId) === String(insp.id)){ toast('Already assigned to this inspector.'); return; }
+    const rec = Object.assign({}, prev);
     rec.assignedToId = insp.id; rec.assignedToName = insp.name; rec.assignedToEmail = insp.email;
     rec.assignedById = hlthCurrentUser.id; rec.assignedByName = hlthCurrentUser.name; rec.assignedAt = new Date().toISOString();
-    pushHistory(rec, 'assigned', prev && prev.assignedToId ? `Reassigned from ${prev.assignedToName} to ${insp.name}.` : `Assigned to ${insp.name}.`);
+    pushHistory(rec, 'assigned', prev.assignedToId ? `Reassigned from ${prev.assignedToName} to ${insp.name}.` : `Assigned to inspector ${insp.name}.`);
     try{ await writeInspection(rec); }
     catch(e){ toast('Could not save the assignment right now. Please try again.'); return; }
-    if(window.atdLogAudit) await window.atdLogAudit({ portal: 'hlth', actor: hlthCurrentUser.email, actorRole: hlthCurrentUser.role, action: 'inspection.assigned', details: `${a.appNumber} assigned to ${insp.name}.`, muniId: a.muniId });
+    await audited('inspection.assigned', `${a.appNumber} assigned to ${insp.name}.`, a);
     hlthNotify(null, 'health-assigned', `${hlthCurrentUser.name} assigned ${a.appNumber} (${a.title || a.applicant}) to you for inspection.`, a.appNumber, insp.email);
-    if(prev && prev.assignedToId && String(prev.assignedToId) !== String(insp.id)) hlthNotify(null, 'health-assigned', `${a.appNumber} was reassigned from you to ${insp.name}.`, a.appNumber, prev.assignedToEmail || userEmailById(prev.assignedToId));
+    if(prev.assignedToId && String(prev.assignedToId) !== String(insp.id)) hlthNotify(null, 'health-assigned', `${a.appNumber} was reassigned from you to ${insp.name}.`, a.appNumber, prev.assignedToEmail || userEmailById(prev.assignedToId));
     toast('Assigned to ' + insp.name + '.');
     hlthReassignApp = null;
     renderDetail(); renderApplications();
   }
   window.hlth_assignInspector = assignInspector;
 
-  // ---- Record inspection ----
+  // ---- 3. The inspector submits a recommendation (it is not the final result) ----
   function openInspectModal(){
     const a = hlthApps.find(x => x.appNumber === hlthActiveAppNumber); if(!a) return;
-    $('hlth_inspectSub').textContent = `Application ${a.appNumber} — ${a.applicant}. Upload the completed inspection form and record the result.`;
+    const i = hlthInspections[a.appNumber]; const again = !!(i && i.returned && i.recFormData);
+    const resub = !!(i && i.returned);
+    $('hlth_inspectTitle').textContent = resub ? 'Resubmit recommendation' : 'Submit recommendation';
+    $('hlth_inspectSub').textContent = `Application ${a.appNumber} — ${a.applicant}. Upload the completed inspection form and recommend a result. It goes to ${i && i.supervisorName ? 'Supervisor ' + i.supervisorName : 'your Supervisor'} first, then up the chain. Nothing reaches the Municipal Corporation until the Chief Officer approves.`;
     $('hlth_inspectDate').value = new Date().toISOString().slice(0,10);
     $('hlth_inspectDate').max = new Date().toISOString().slice(0,10);
     document.querySelectorAll('input[name="hlth_inspectResult"]').forEach(r => r.checked = false);
     $('hlth_inspectNote').value = ''; $('hlth_inspectFile').value = '';
+    $('hlth_inspectFileHint').textContent = again ? 'PDF, JPG or PNG, up to 8 MB. Leave this empty to keep the form you uploaded before.' : 'PDF, JPG or PNG, up to 8 MB.';
+    $('hlth_inspectSaveBtn').textContent = resub ? 'Resubmit' : 'Submit recommendation';
     $('hlth_inspectError').classList.add('hidden');
     $('hlth_inspectModal').classList.remove('hidden');
   }
@@ -65140,78 +65427,195 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     err.classList.add('hidden');
     const a = hlthApps.find(x => x.appNumber === hlthActiveAppNumber); if(!a) return;
     const prev = hlthInspections[a.appNumber];
-    if(!prev){ showErr('Assign this application to an inspector first.'); return; }
+    if(!prev || !prev.assignedToId){ showErr('This application has to be assigned to an inspector first.'); return; }
+    if(phaseOf(a).indexOf('review-') === 0){ showErr('A recommendation is already waiting for review.'); return; }
     if(prev.status === 'Passed'){ showErr('This inspection has already passed.'); return; }
-    if(!canRecordOn(prev)){ showErr(can('inspections.record') ? 'Only the assigned inspector can record this inspection.' : "You don't have permission to record inspections."); return; }
+    if(!canRecordOn(prev)){ showErr(can('inspections.record') ? 'Only the assigned inspector can submit a recommendation for this application.' : "You don't have permission to submit recommendations."); return; }
     const date = $('hlth_inspectDate').value;
     const resEl = document.querySelector('input[name="hlth_inspectResult"]:checked');
     const note = $('hlth_inspectNote').value.trim();
     const file = $('hlth_inspectFile').files[0];
     const today = new Date().toISOString().slice(0,10);
+    const reuse = !file && !!(prev.returned && prev.recFormData);
     if(!date){ showErr('Enter the date of the inspection.'); return; }
     if(date > today){ showErr('The inspection date cannot be in the future.'); return; }
     if(!resEl){ showErr('Choose Passed or Failed.'); return; }
-    if(resEl.value === 'Failed' && !note){ showErr('Add a note explaining why the inspection failed.'); return; }
-    if(!file){ showErr('Upload the inspection form.'); return; }
-    if(file.size > MAX_FORM_BYTES){ showErr('That file is larger than 8 MB.'); return; }
-    if(!/\.(pdf|jpe?g|png)$/i.test(file.name)){ showErr('The inspection form must be a PDF, JPG or PNG.'); return; }
+    if(resEl.value === 'Failed' && !note){ showErr('Add a note explaining why you recommend a fail.'); return; }
+    if(!file && !reuse){ showErr('Upload the inspection form.'); return; }
+    if(file && file.size > MAX_FORM_BYTES){ showErr('That file is larger than 8 MB.'); return; }
+    if(file && !/\.(pdf|jpe?g|png)$/i.test(file.name)){ showErr('The inspection form must be a PDF, JPG or PNG.'); return; }
     const btn = $('hlth_inspectSaveBtn'); btn.disabled = true;
     try{
-      const data = await readFile(file);
       const rec = Object.assign({}, prev);
-      rec.status = resEl.value; rec.result = resEl.value;
-      rec.inspectionDate = date; rec.note = note;
-      rec.formName = file.name; rec.formData = data;
-      rec.recordedAt = new Date().toISOString(); rec.recordedById = hlthCurrentUser.id; rec.recordedByName = hlthCurrentUser.name;
-      pushHistory(rec, 'recorded', `${resEl.value} on ${date}${note ? ': ' + note : ''}`);
+      const now = new Date().toISOString();
+      const round = (prev.round || 0) + 1;
+      let formName = prev.returned && prev.returned.previous ? prev.returned.previous.formName : '';
+      if(file){ rec.recFormData = await readFile(file); formName = file.name; }
+      rec.round = round;
+      rec.recommendation = { result: resEl.value, date, note, formName, submittedAt: now, submittedById: hlthCurrentUser.id, submittedByName: hlthCurrentUser.name, round, stage: 'supervisor' };
+      rec.returned = null;
+      pushHistory(rec, 'recommended', `${round > 1 ? 'Resubmitted' : 'Submitted'} a recommendation: ${resEl.value} (${date})${note ? ' — ' + note : ''}. Sent to ${rec.supervisorName ? 'Supervisor ' + rec.supervisorName : 'the Supervisor'} for review.`);
       await writeInspection(rec);
-      if(window.atdLogAudit) await window.atdLogAudit({ portal: 'hlth', actor: hlthCurrentUser.email, actorRole: hlthCurrentUser.role, action: 'inspection.recorded', details: `${a.appNumber} inspection ${resEl.value.toLowerCase()} (${date}).`, muniId: a.muniId });
-      if(window.atdNotify) window.atdNotify(a.muniId, 'review', 'general', `Health inspection ${resEl.value.toLowerCase()} for application ${a.appNumber}.`, a.appNumber);
-      hlthNotify('inspections.assign', 'health-result', `${hlthCurrentUser.name} recorded ${a.appNumber} as ${resEl.value.toLowerCase()}.`, a.appNumber);
+      await audited('inspection.recommended', `${a.appNumber} recommendation: ${resEl.value.toLowerCase()} (${date}), round ${round}.`, a);
+      if(rec.supervisorEmail) hlthNotify(null, 'health-review', `${hlthCurrentUser.name} recommended ${a.appNumber} as ${resEl.value.toLowerCase()}. It is waiting for your review.`, a.appNumber, rec.supervisorEmail);
+      else hlthNotify('recommendations.supervisor', 'health-review', `${hlthCurrentUser.name} recommended ${a.appNumber} as ${resEl.value.toLowerCase()}. It is waiting for review.`, a.appNumber);
       closeInspectModal();
-      toast('Inspection recorded as ' + resEl.value.toLowerCase() + '.');
+      toast('Recommendation sent to ' + (rec.supervisorName ? 'Supervisor ' + rec.supervisorName : 'your Supervisor') + '.');
       renderDetail(); renderApplications();
     }catch(e){
-      showErr('Could not save the inspection right now. Please try again.');
+      showErr('Could not save the recommendation right now. Please try again.');
     }finally{ btn.disabled = false; }
   }
   window.hlth_saveInspection = saveInspection;
 
-  // ---- Recall a recorded result: back to Assigned so it can be inspected again ----
+  // ---- Withdraw a recommendation that the Supervisor has not acted on yet ----
+  async function withdrawRecommendation(){
+    const a = hlthApps.find(x => x.appNumber === hlthActiveAppNumber); if(!a) return;
+    const prev = hlthInspections[a.appNumber];
+    if(!prev || !prev.recommendation || prev.recommendation.stage !== 'supervisor'){ toast('There is no recommendation to withdraw, or it has already moved up the chain.'); return; }
+    if(!canRecordOn(prev) || String(prev.recommendation.submittedById) !== String(hlthCurrentUser.id)){ toast('Only the inspector who submitted it can withdraw it.'); return; }
+    if(!(await window.atdConfirm('Withdraw your recommendation for ' + a.appNumber + '? It comes back to you, the uploaded form is removed, and you will need to submit a new recommendation.'))) return;
+    try{
+      const rec = Object.assign({}, prev);
+      rec.recommendation = null; rec.recFormData = '';
+      pushHistory(rec, 'withdrawn', `Withdrew the recommendation (${prev.recommendation.result}) before the Supervisor reviewed it.`);
+      await writeInspection(rec);
+      await audited('inspection.withdrawn', `${a.appNumber} recommendation withdrawn.`, a);
+      if(rec.supervisorEmail) hlthNotify(null, 'health-review', `${hlthCurrentUser.name} withdrew their recommendation for ${a.appNumber}.`, a.appNumber, rec.supervisorEmail);
+      toast('Recommendation withdrawn.');
+      renderDetail(); renderApplications();
+    }catch(e){ toast('Could not withdraw it right now. Please try again.'); }
+  }
+  window.hlth_withdrawRecommendation = withdrawRecommendation;
+
+  // ---- 4. Approve or reject at each step; the Chief Officer's approval is final ----
+  let hlthReviewCtx = null;
+  function openReview(mode){
+    const a = hlthApps.find(x => x.appNumber === hlthActiveAppNumber); if(!a) return;
+    const i = hlthInspections[a.appNumber]; const st = myReviewStage(i);
+    if(!st){ toast("You can't review this recommendation at its current step."); return; }
+    hlthReviewCtx = { mode, appNumber: a.appNumber, stage: st };
+    const r = i.recommendation; const nextRole = STAGE_NEXT[st] ? STAGE_ROLE[STAGE_NEXT[st]] : '';
+    if(mode === 'approve'){
+      $('hlth_reviewTitle').textContent = st === 'chief' ? 'Give the final approval' : 'Approve recommendation';
+      $('hlth_reviewSub').textContent = st === 'chief'
+        ? `Approving records ${a.appNumber} as ${r.result.toLowerCase()} and sends that answer to ${jurisdictionMuni() ? jurisdictionMuni().name : 'the Municipal Corporation'}.`
+        : `${a.appNumber}: the inspector recommends ${r.result.toLowerCase()}. Approving sends it to the ${nextRole} for the next approval.`;
+      $('hlth_reviewNoteLabel').textContent = 'Notes (optional)';
+      $('hlth_reviewBtn').textContent = st === 'chief' ? 'Approve and send to Municipal' : 'Approve and send to ' + nextRole;
+      $('hlth_reviewBtn').className = 'btn btn-primary';
+    } else {
+      $('hlth_reviewTitle').textContent = 'Reject recommendation';
+      $('hlth_reviewSub').textContent = `${a.appNumber}: the case goes back to ${i.assignedToName || 'the inspector'}, who sees your notes and has to resubmit a recommendation. It then goes through every approval step again.`;
+      $('hlth_reviewNoteLabel').textContent = 'Notes for the inspector (required)';
+      $('hlth_reviewBtn').textContent = 'Reject and return';
+      $('hlth_reviewBtn').className = 'btn btn-danger';
+    }
+    $('hlth_reviewNote').value = ''; $('hlth_reviewError').classList.add('hidden');
+    $('hlth_reviewModal').classList.remove('hidden');
+  }
+  function closeReview(){ $('hlth_reviewModal').classList.add('hidden'); hlthReviewCtx = null; }
+  window.hlth_openReview = openReview;
+  window.hlth_closeReview = closeReview;
+
+  async function submitReview(){
+    const ctx = hlthReviewCtx; if(!ctx) return;
+    const err = $('hlth_reviewError'); const showErr = m => { err.textContent = m; err.classList.remove('hidden'); };
+    const a = hlthApps.find(x => x.appNumber === ctx.appNumber); const prev = hlthInspections[ctx.appNumber];
+    if(!a || !prev || !prev.recommendation){ showErr('This recommendation is no longer waiting for review.'); return; }
+    const stage = prev.recommendation.stage;
+    if(stage !== ctx.stage || !canReviewStage(prev, stage)){ showErr("You can't review this recommendation at its current step."); return; }
+    const note = $('hlth_reviewNote').value.trim();
+    if(ctx.mode === 'reject' && !note){ showErr('Add notes explaining the rejection. The inspector sees them.'); return; }
+    const btn = $('hlth_reviewBtn'); btn.disabled = true;
+    try{
+      const now = new Date().toISOString(); const me = hlthCurrentUser; const r = Object.assign({}, prev.recommendation);
+      const rec = Object.assign({}, prev);
+      rec.reviews = (prev.reviews || []).concat([{ round: r.round, stage, decision: ctx.mode === 'approve' ? 'Approved' : 'Rejected', by: me.name, byId: me.id, role: me.role, note, at: now }]).slice(-40);
+      const inspEmail = prev.assignedToEmail || userEmailById(prev.assignedToId);
+      const supEmail = prev.supervisorEmail || userEmailById(prev.supervisorId);
+      let toastMsg = '';
+      if(ctx.mode === 'reject'){
+        rec.returned = { at: now, by: me.name, byRole: me.role, stage, note, round: r.round, previous: { result: r.result, date: r.date, note: r.note, formName: r.formName } };
+        rec.recommendation = null;
+        pushHistory(rec, 'rejected', `${STAGE_ROLE[stage]} rejected the recommendation (${r.result}): ${note.replace(/[.\s]+$/, '')}. Returned to ${prev.assignedToName || 'the inspector'} to resubmit.`);
+        await writeInspection(rec);
+        await audited('recommendation.rejected', `${a.appNumber} recommendation rejected at the ${STAGE_ROLE[stage]} step.`, a);
+        if(inspEmail) hlthNotify(null, 'health-review', `${STAGE_ROLE[stage]} ${me.name} rejected your recommendation for ${a.appNumber}: ${note.replace(/[.\s]+$/, '')}. Please resubmit.`, a.appNumber, inspEmail);
+        if(stage !== 'supervisor' && supEmail) hlthNotify(null, 'health-review', `${STAGE_ROLE[stage]} ${me.name} rejected the recommendation for ${a.appNumber} and returned it to ${prev.assignedToName || 'the inspector'}: ${note.replace(/[.\s]+$/, '')}.`, a.appNumber, supEmail);
+        toastMsg = 'Rejected. The case went back to the inspector.';
+      } else if(stage !== 'chief'){
+        r.stage = STAGE_NEXT[stage]; rec.recommendation = r;
+        pushHistory(rec, 'approved', `${STAGE_ROLE[stage]} approved the recommendation (${r.result})${note ? ': ' + note : ''}. Sent to the ${STAGE_ROLE[r.stage]}.`);
+        await writeInspection(rec);
+        await audited('recommendation.approved', `${a.appNumber} recommendation approved by the ${STAGE_ROLE[stage]}; now with the ${STAGE_ROLE[r.stage]}.`, a);
+        hlthNotify('recommendations.' + r.stage, 'health-review', `${a.appNumber} (${r.result.toLowerCase()}) was approved by the ${STAGE_ROLE[stage]} and is waiting for your approval.`, a.appNumber);
+        if(stage === 'deputy' && supEmail) hlthNotify(null, 'health-review', `${a.appNumber} was approved by the Deputy Chief and is now with the Chief Officer.`, a.appNumber, supEmail);
+        toastMsg = 'Approved and sent to the ' + STAGE_ROLE[r.stage] + '.';
+      } else {
+        rec.status = r.result; rec.result = r.result;
+        rec.inspectionDate = r.date; rec.note = r.note; rec.formName = r.formName || '';
+        rec.formData = prev.recFormData || ''; rec.recFormData = '';
+        rec.recordedAt = now; rec.recordedById = r.submittedById; rec.recordedByName = r.submittedByName;
+        rec.approvedAt = now; rec.approvedById = me.id; rec.approvedByName = me.name;
+        rec.recommendation = null; rec.returned = null;
+        pushHistory(rec, 'recorded', `Chief Officer gave the final approval: ${r.result} (${r.date})${note ? ' — ' + note : ''}. Result sent to the Municipal Corporation.`);
+        await writeInspection(rec);
+        await audited('inspection.recorded', `${a.appNumber} inspection ${r.result.toLowerCase()} (${r.date}); final approval by ${me.name}.`, a);
+        if(window.atdNotify) window.atdNotify(a.muniId, 'review', 'general', `Health inspection ${r.result.toLowerCase()} for application ${a.appNumber}.`, a.appNumber);
+        if(inspEmail) hlthNotify(null, 'health-result', `${a.appNumber} was approved as ${r.result.toLowerCase()} and sent to the Municipal Corporation.`, a.appNumber, inspEmail);
+        if(supEmail) hlthNotify(null, 'health-result', `${a.appNumber} was approved as ${r.result.toLowerCase()} and sent to the Municipal Corporation.`, a.appNumber, supEmail);
+        toastMsg = 'Approved. The result was sent to the Municipal Corporation.';
+      }
+      closeReview();
+      toast(toastMsg);
+      renderDetail(); renderApplications();
+    }catch(e){
+      showErr('Could not save that right now. Please try again.');
+    }finally{ btn.disabled = false; }
+  }
+  window.hlth_submitReview = submitReview;
+
+  // ---- Recall a final result (Chief Officer, or the Medical Officer of Health): back to the inspector ----
+  const canRecallFinal = () => can('recommendations.chief') || isDirector();
   async function recallInspection(){
     const a = hlthApps.find(x => x.appNumber === hlthActiveAppNumber); if(!a) return;
     const prev = hlthInspections[a.appNumber];
     if(!prev || (prev.status !== 'Passed' && prev.status !== 'Failed')){ toast('There is no recorded result to recall.'); return; }
     if(a.closed){ toast('This application is ' + a.status.toLowerCase() + '. No further inspection is needed.'); return; }
-    if(!canRecordOn(prev)){ toast(can('inspections.record') ? 'Only the assigned inspector can recall this result.' : "You don't have permission to recall inspections."); return; }
+    if(!canRecallFinal()){ toast('Only the Chief Officer or the Medical Officer of Health can recall a final result.'); return; }
     const was = prev.status;
-    if(!(await window.atdConfirm('Recall the ' + was.toLowerCase() + ' result for ' + a.appNumber + '? The application goes back to Assigned, the recorded result and uploaded form are removed, and a new inspection must be recorded. The recall stays in the activity history.'))) return;
+    if(!(await window.atdConfirm('Recall the ' + was.toLowerCase() + ' result for ' + a.appNumber + '? The Municipal Corporation no longer sees a result, the case goes back to ' + (prev.assignedToName || 'the inspector') + ', and a new recommendation has to go through the approval chain. The recall stays in the activity history.'))) return;
     try{
       const rec = Object.assign({}, prev);
       rec.status = 'Assigned'; rec.result = '';
-      rec.inspectionDate = ''; rec.note = ''; rec.formName = ''; rec.formData = '';
-      rec.recordedAt = ''; rec.recordedById = ''; rec.recordedByName = '';
-      pushHistory(rec, 'recalled', `Recalled the ${was.toLowerCase()} result recorded${prev.inspectionDate ? ' for ' + prev.inspectionDate : ''}${prev.recordedByName ? ' by ' + prev.recordedByName : ''}`);
+      rec.inspectionDate = ''; rec.note = ''; rec.formName = ''; rec.formData = ''; rec.recFormData = '';
+      rec.recordedAt = ''; rec.recordedById = ''; rec.recordedByName = ''; rec.approvedAt = ''; rec.approvedById = ''; rec.approvedByName = '';
+      rec.recommendation = null; rec.returned = null;
+      pushHistory(rec, 'recalled', `Recalled the ${was.toLowerCase()} result${prev.inspectionDate ? ' for ' + prev.inspectionDate : ''}${prev.approvedByName ? ' approved by ' + prev.approvedByName : ''}`);
       await writeInspection(rec);
-      if(window.atdLogAudit) await window.atdLogAudit({ portal: 'hlth', actor: hlthCurrentUser.email, actorRole: hlthCurrentUser.role, action: 'inspection.recalled', details: `${a.appNumber} ${was.toLowerCase()} result recalled.`, muniId: a.muniId });
+      await audited('inspection.recalled', `${a.appNumber} ${was.toLowerCase()} result recalled.`, a);
       if(window.atdNotify) window.atdNotify(a.muniId, 'review', 'general', `Health inspection result for application ${a.appNumber} was recalled and is pending a new inspection.`, a.appNumber);
-      hlthNotify('inspections.assign', 'health-result', `${hlthCurrentUser.name} recalled the ${was.toLowerCase()} result for ${a.appNumber}. A new inspection is needed.`, a.appNumber);
-      if(prev.assignedToId && String(prev.assignedToId) !== String(hlthCurrentUser.id)) hlthNotify(null, 'health-result', `The ${was.toLowerCase()} result for ${a.appNumber} was recalled. Please record a new inspection.`, a.appNumber, prev.assignedToEmail || userEmailById(prev.assignedToId));
-      toast('Inspection recalled. Record a new result when ready.');
+      if(prev.assignedToId) hlthNotify(null, 'health-result', `The ${was.toLowerCase()} result for ${a.appNumber} was recalled. Please submit a new recommendation.`, a.appNumber, prev.assignedToEmail || userEmailById(prev.assignedToId));
+      if(prev.supervisorId) hlthNotify(null, 'health-result', `The ${was.toLowerCase()} result for ${a.appNumber} was recalled by ${hlthCurrentUser.name}.`, a.appNumber, prev.supervisorEmail || userEmailById(prev.supervisorId));
+      toast('Result recalled. A new recommendation is needed.');
       renderDetail(); renderApplications();
     }catch(e){
-      toast('Could not recall the inspection right now. Please try again.');
+      toast('Could not recall the result right now. Please try again.');
     }
   }
   window.hlth_recallInspection = recallInspection;
 
   // ---- View form ----
-  function viewForm(appNumber){
-    const i = hlthInspections[appNumber]; if(!i || !i.formData){ toast('No inspection form is on file.'); return; }
-    hlthViewDataUrl = i.formData; hlthViewName = i.formName || 'inspection-form';
+  function viewForm(appNumber, which){
+    const i = hlthInspections[appNumber]; const pend = which === 'rec';
+    const data = i && (pend ? i.recFormData : i.formData);
+    if(!data){ toast('No inspection form is on file.'); return; }
+    hlthViewDataUrl = data;
+    hlthViewName = pend ? ((i.recommendation && i.recommendation.formName) || (i.returned && i.returned.previous && i.returned.previous.formName) || 'inspection-form') : (i.formName || 'inspection-form');
     $('hlth_viewTitle').textContent = 'Inspection form — ' + appNumber;
-    const m = /^data:([^;,]+)/.exec(i.formData); const mime = m ? m[1] : '';
-    const url = window.atdSafeFileUrl ? window.atdSafeFileUrl(i.formData) : i.formData;
+    const m = /^data:([^;,]+)/.exec(data); const mime = m ? m[1] : '';
+    const url = window.atdSafeFileUrl ? window.atdSafeFileUrl(data) : data;
     $('hlth_viewBox').innerHTML = mime.indexOf('image/') === 0 ? `<img src="${url}" alt="Inspection form" style="max-width:100%;">`
       : mime === 'application/pdf' ? `<iframe src="${url}" style="width:100%; height:520px; border:1px solid var(--border);"></iframe>`
       : `<div class="doc-preview-placeholder">Preview not available. File: ${esc(hlthViewName)}</div>`;
@@ -65227,7 +65631,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   function assignedCount(u){ return Object.values(hlthInspections).filter(i => String(i.assignedToId) === String(u.id) && i.status === 'Assigned').length; }
 
   function permCount(role){
-    if(role === ROLE_DIRECTOR) return PERM_KEYS.length;
+    if(role === ROLE_DIRECTOR) return PERM_KEYS.length - MOH_OUT.length;
     const m = (hlthPerms && hlthPerms[role]) || {}; return PERM_KEYS.filter(k => m[k]).length;
   }
   async function renderUsers(){
@@ -65238,16 +65642,26 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     $('hlth_userTabs').classList.toggle('hidden', !isDirector());
     if(!isDirector()) hlthUsersTab('users');
     renderPermMatrix();
-    body.innerHTML = myStaff().map(u => `<tr>
+    const staff = myStaff();
+    const nameOf = id => { const u = staff.find(x => String(x.id) === String(id)); return u ? u.name : ''; };
+    const rank = { Director: 0, 'Chief Officer': 1, 'Deputy Chief': 2, Supervisor: 3, Inspector: 4 };
+    const rows = staff.slice().sort((x, y) => (rank[x.role] - rank[y.role]) || (x.role === ROLE_INSPECTOR ? nameOf(x.supervisorId).localeCompare(nameOf(y.supervisorId)) : 0) || String(x.name).localeCompare(String(y.name)));
+    body.innerHTML = rows.map(u => {
+      const team = u.role === ROLE_INSPECTOR
+        ? (nameOf(u.supervisorId) ? `Reports to ${esc(nameOf(u.supervisorId))}` : '<span class="badge badge-amber">Not linked to a Supervisor</span>')
+        : u.role === ROLE_SUPERVISOR ? `${staff.filter(x => x.role === ROLE_INSPECTOR && String(x.supervisorId || '') === String(u.id)).length} inspector(s)` : '—';
+      const work = u.role === ROLE_INSPECTOR ? assignedCount(u) + ' open' : u.role === ROLE_SUPERVISOR ? openCasesOf(u.id) + ' open case(s)' : '—';
+      return `<tr>
       <td>${esc(u.name)}${u.status !== 'Active' ? ' <span class="badge badge-gray">Suspended</span>' : ''}</td>
-      <td>${esc(u.role)}<div class="cell-sub">${permCount(u.role)} of ${PERM_KEYS.length} permissions</div></td>
+      <td>${esc(roleLabel(u.role))}<div class="cell-sub">${permCount(u.role)} of ${PERM_KEYS.length} permissions</div></td>
+      <td>${team}</td>
       <td>${esc(u.email)}</td>
-      <td>${u.role === ROLE_INSPECTOR ? assignedCount(u) + ' open' : '—'}</td>
+      <td>${work}</td>
       <td class="row-actions">
         ${u.role !== ROLE_DIRECTOR && String(u.id) !== String(hlthCurrentUser.id) ? `<button class="btn btn-sm" onclick="hlth_openUserModal(${u.id})">Edit</button>
         <button class="btn btn-sm" onclick="hlth_toggleUserStatus(${u.id})">${u.status === 'Active' ? 'Suspend' : 'Reactivate'}</button>
         <button class="btn btn-sm btn-danger" onclick="hlth_deleteUser(${u.id})">Delete</button>` : u.role !== ROLE_DIRECTOR ? '<span style="color:var(--text-muted); font-size:12.5px;">You</span>' : '<span style="color:var(--text-muted); font-size:12.5px;">Account owner</span>'}
-      </td></tr>`).join('');
+      </td></tr>`; }).join('');
   }
 
   // ---- Roles & permissions (Director only) ----
@@ -65267,27 +65681,28 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const editable = isDirector();
     let h = '';
     PERM_GROUPS.forEach(g => {
-      h += `<tr class="pg"><td colspan="4">${esc(g.group)}</td></tr>`;
+      h += `<tr class="pg"><td colspan="6">${esc(g.group)}</td></tr>`;
       g.items.forEach(it => {
-        const cell = r => `<td class="pc"><input type="checkbox" id="hlth_perm_${r}_${it.key.replace('.', '_')}" data-role="${r}" data-key="${it.key}" ${hlthPerms[r][it.key] ? 'checked' : ''} ${editable ? '' : 'disabled'} aria-label="${esc(it.label)} for ${r}"></td>`;
+        const cell = r => `<td class="pc"><input type="checkbox" id="hlth_perm_${r.replace(/ /g, '')}_${it.key.replace('.', '_')}" data-role="${r}" data-key="${it.key}" ${hlthPerms[r][it.key] ? 'checked' : ''} ${editable ? '' : 'disabled'} aria-label="${esc(it.label)} for ${r}"></td>`;
+        const out = MOH_OUT.indexOf(it.key) !== -1;
         h += `<tr><td class="pl"><strong>${esc(it.label)}</strong><span>${esc(it.desc)}</span></td>
-          <td class="pc"><input type="checkbox" checked disabled title="The Director always has every permission" aria-label="${esc(it.label)} for Director"></td>${cell('Supervisor')}${cell('Inspector')}</tr>`;
+          <td class="pc"><input type="checkbox" ${out ? '' : 'checked'} disabled title="${out ? 'The Medical Officer of Health oversees the chain and is not part of the inspection or approval line' : 'The Medical Officer of Health always has this permission'}" aria-label="${esc(it.label)} for Medical Officer of Health"></td>${cell('Chief Officer')}${cell('Deputy Chief')}${cell('Supervisor')}${cell('Inspector')}</tr>`;
       });
     });
     body.innerHTML = h;
-    $('hlth_permMeta').textContent = hlthPerms.updatedAt ? `Last changed by ${hlthPerms.updatedBy || 'the Director'} on ${String(hlthPerms.updatedAt).slice(0,10)}.` : 'Showing the standard permissions. Nothing has been customised yet.';
+    $('hlth_permMeta').textContent = hlthPerms.updatedAt ? `Last changed by ${hlthPerms.updatedBy || 'the Medical Officer of Health'} on ${String(hlthPerms.updatedAt).slice(0,10)}.` : 'Showing the standard permissions. Nothing has been customised yet.';
     $('hlth_permError').classList.add('hidden');
   }
   function readPermMatrix(){
-    const out = { Supervisor: {}, Inspector: {} };
+    const out = {}; STAFF_ROLES.forEach(r => { out[r] = {}; });
     document.querySelectorAll('#hlth_permBody input[data-role]').forEach(cb => { out[cb.dataset.role][cb.dataset.key] = cb.checked; });
     return out;
   }
   async function savePerms(){
-    if(!isDirector()){ toast("Only the Director can change roles and permissions."); return; }
+    if(!isDirector()){ toast("Only the Medical Officer of Health can change roles and permissions."); return; }
     const m = readPermMatrix(); const err = $('hlth_permError');
-    const bad = ['Supervisor','Inspector'].filter(r => m[r]['inspections.assign'] && !m[r]['applications.viewAll']);
-    if(bad.length){ err.querySelector('span').textContent = `${bad.join(' and ')} cannot assign inspections without also being able to view all applications.`; err.classList.remove('hidden'); return; }
+    const bad = STAFF_ROLES.filter(r => m[r]['applications.assignSupervisor'] && !m[r]['applications.viewAll']);
+    if(bad.length){ err.querySelector('span').textContent = `${bad.join(' and ')} cannot assign applications to Supervisors without also being able to view all applications.`; err.classList.remove('hidden'); return; }
     err.classList.add('hidden');
     const before = hlthPerms; const now = new Date().toISOString();
     const rec = { roles: m, updatedBy: hlthCurrentUser.name, updatedAt: now };
@@ -65295,9 +65710,9 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     try{ await window.storage.set(`healthDept:${hlthCurrentBranch.id}:permissions`, JSON.stringify(rec), true); }
     catch(e){ toast('Could not save permissions right now. Please try again.'); btn.disabled = false; return; }
     btn.disabled = false;
-    hlthPerms = { Supervisor: m.Supervisor, Inspector: m.Inspector, updatedBy: rec.updatedBy, updatedAt: now };
+    hlthPerms = Object.assign({}, m, { updatedBy: rec.updatedBy, updatedAt: now });
     const changes = [];
-    ['Supervisor','Inspector'].forEach(r => PERM_KEYS.forEach(k => { if(!!before[r][k] !== !!m[r][k]){ const it = PERM_GROUPS.reduce((a, g) => a || g.items.find(x => x.key === k), null); changes.push(`${r}: ${m[r][k] ? 'granted' : 'removed'} "${it.label}"`); } }));
+    STAFF_ROLES.forEach(r => PERM_KEYS.forEach(k => { if(!!before[r][k] !== !!m[r][k]){ const it = PERM_GROUPS.reduce((a, g) => a || g.items.find(x => x.key === k), null); changes.push(`${r}: ${m[r][k] ? 'granted' : 'removed'} "${it.label}"`); } }));
     if(window.atdLogAudit) await window.atdLogAudit({ portal: 'hlth', actor: hlthCurrentUser.email, actorRole: hlthCurrentUser.role, action: 'permissions.update', details: changes.length ? 'Roles & permissions changed. ' + changes.join('; ') + '.' : 'Roles & permissions saved with no changes.', muniId: jurisdictionMuniId() });
     renderPermMatrix(); renderUsers();
     toast(changes.length ? 'Permissions saved.' : 'No changes to save.');
@@ -65305,7 +65720,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   window.hlth_savePerms = savePerms;
   async function resetPerms(){
     if(!isDirector()) return;
-    const ok = window.atdConfirm ? await window.atdConfirm('Reset Supervisor and Inspector permissions to the standard set? You still need to press Save permissions afterwards.') : true;
+    const ok = window.atdConfirm ? await window.atdConfirm('Reset every role\u2019s permissions to the standard set? You still need to press Save permissions afterwards.') : true;
     if(!ok) return;
     const d = defaultPerms();
     document.querySelectorAll('#hlth_permBody input[data-role]').forEach(cb => { cb.checked = !!d[cb.dataset.role][cb.dataset.key]; });
@@ -65317,13 +65732,24 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     hlthEditingUserId = (typeof id === 'number') ? id : null;
     const u = hlthEditingUserId != null ? hlthUsers.find(x => x.id === hlthEditingUserId) : null;
     $('hlth_userModalTitle').textContent = u ? 'Edit user' : 'Add user';
-    $('hlth_userModalSub').textContent = u ? 'Change this person\'s name, email address or role.' : 'Create a login for a Supervisor or Inspector in your department.';
+    $('hlth_userModalSub').textContent = u ? 'Change this person\'s name, email address, role or Supervisor.' : 'Create a login for a Chief Officer, Deputy Chief, Supervisor or Inspector in your department.';
     $('hlth_userName').value = u ? u.name : '';
     $('hlth_userEmail').value = u ? u.email : '';
-    $('hlth_userRole').value = u ? u.role : ROLE_SUPERVISOR;
+    $('hlth_userRole').innerHTML = STAFF_ROLES.map(r => `<option>${esc(r)}</option>`).join('');
+    $('hlth_userRole').value = u ? u.role : ROLE_INSPECTOR;
+    userSupOptions(u ? u.supervisorId : '');
+    userRoleChanged();
     $('hlth_userSaveBtn').textContent = u ? 'Save changes' : 'Create user';
     $('hlth_userModal').classList.remove('hidden');
   }
+  function userSupOptions(selectedId){
+    const sups = hlthUsers.filter(x => String(x.agencyId) === String(hlthCurrentBranch.id) && x.role === ROLE_SUPERVISOR && (x.status === 'Active' || String(x.id) === String(selectedId)));
+    $('hlth_userSup').innerHTML = '<option value="">Choose a Supervisor</option>' + sups.map(x => `<option value="${esc(x.id)}">${esc(x.name)}${x.status === 'Active' ? '' : ' (suspended)'}</option>`).join('');
+    $('hlth_userSup').value = selectedId ? String(selectedId) : '';
+    $('hlth_userSupNone').classList.toggle('hidden', sups.length > 0);
+  }
+  function userRoleChanged(){ $('hlth_userSupWrap').classList.toggle('hidden', $('hlth_userRole').value !== ROLE_INSPECTOR); }
+  window.hlth_userRoleChanged = userRoleChanged;
   function closeUserModal(){ $('hlth_userModal').classList.add('hidden'); hlthEditingUserId = null; }
   window.hlth_openUserModal = openUserModal;
   window.hlth_closeUserModal = closeUserModal;
@@ -65336,18 +65762,28 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const role = $('hlth_userRole').value;
     if(!name || !email){ toast('Please enter a name and email.'); return; }
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ toast('Please enter a valid email address.'); return; }
-    if(role !== ROLE_SUPERVISOR && role !== ROLE_INSPECTOR){ toast('Choose Supervisor or Inspector.'); return; }
+    if(STAFF_ROLES.indexOf(role) === -1){ toast('Choose a role for this person.'); return; }
     if(!canManageStaff()){ toast("You don't have permission to manage users."); return; }
     const editing = hlthEditingUserId != null ? hlthUsers.find(x => x.id === hlthEditingUserId) : null;
+    const supId = role === ROLE_INSPECTOR ? $('hlth_userSup').value : '';
+    if(role === ROLE_INSPECTOR){
+      const sup = hlthUsers.find(x => String(x.id) === String(supId) && x.role === ROLE_SUPERVISOR && String(x.agencyId) === String(hlthCurrentBranch.id));
+      if(!sup){ toast('Choose the Supervisor this inspector reports to.'); return; }
+    }
+    if(editing && editing.role !== role){
+      if(editing.role === ROLE_SUPERVISOR && (hlthUsers.some(x => x.role === ROLE_INSPECTOR && String(x.supervisorId || '') === String(editing.id)) || openCasesOf(editing.id))){ toast('Move this Supervisor\u2019s inspectors and open cases to another Supervisor before changing their role.'); return; }
+      if(editing.role === ROLE_INSPECTOR && assignedCount(editing)){ toast('This inspector still has open inspections. Reassign them before changing the role.'); return; }
+    }
     if(hlthUsers.some(x => (!editing || x.id !== editing.id) && String(x.email || '').toLowerCase() === email)){ toast('Another user already uses that email.'); return; }
     let record, before = null;
     if(editing){
-      before = { name: editing.name, email: editing.email, role: editing.role };
+      before = { name: editing.name, email: editing.email, role: editing.role, supervisorId: editing.supervisorId || '' };
       record = Object.assign({}, editing, { name, email, role });
     } else {
       const newId = hlthUsers.length ? Math.max.apply(null, hlthUsers.map(u => u.id)) + 1 : 1;
       record = { id: newId, agencyId: hlthCurrentBranch.id, name, email, role, status: 'Active', created: new Date().toISOString().slice(0,10) };
     }
+    if(role === ROLE_INSPECTOR) record.supervisorId = Number(supId) || supId; else delete record.supervisorId;
     try{ await window.atdSaveHealthUser(record); }
     catch(e){ toast('Could not save that account right now. Please try again.'); return; }
     if(editing){
@@ -65357,16 +65793,18 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
         for(const i of Object.values(hlthInspections)){
           if(String(i.assignedToId) === String(editing.id) && i.assignedToName !== name){
             try{ await writeInspection(Object.assign({}, i, { assignedToName: name })); }catch(e){}
+          } else if(String(i.supervisorId || '') === String(editing.id) && i.supervisorName !== name){
+            try{ await writeInspection(Object.assign({}, i, { supervisorName: name })); }catch(e){}
           }
         }
       }
     } else hlthUsers.push(record);
-    if((!editing || before.email !== email) && window.ATDBackend && window.ATDBackend.isConfigured() && window.ATDBackend.inviteStaff){
+    if((!editing || before.email !== email || before.role !== role) && window.ATDBackend && window.ATDBackend.isConfigured() && window.ATDBackend.inviteStaff){
       window.ATDBackend.inviteStaff({ email, role: 'hlth', agency_id: String(hlthCurrentBranch.id), display_name: name, permissions: { healthRole: role } }).catch(() => {});
     }
     if(window.atdLogAudit){
-      const details = editing ? `Edited user ${before.email}: ` + [before.name !== name && `name "${before.name}" -> "${name}"`, before.email !== email && `email ${before.email} -> ${email}`, before.role !== role && `role ${before.role} -> ${role}`].filter(Boolean).join('; ')
-        : `Created ${role} account for ${name} (${email}).`;
+      const details = editing ? `Edited user ${before.email}: ` + [before.name !== name && `name "${before.name}" -> "${name}"`, before.email !== email && `email ${before.email} -> ${email}`, before.role !== role && `role ${before.role} -> ${role}`, String(before.supervisorId || '') !== String(supId || '') && `Supervisor ${supId ? (hlthUsers.find(x => String(x.id) === String(supId)) || {}).name || supId : 'none'}`].filter(Boolean).join('; ')
+        : `Created ${role} account for ${name} (${email})${supId ? ' reporting to ' + ((hlthUsers.find(x => String(x.id) === String(supId)) || {}).name || supId) : ''}.`;
       await window.atdLogAudit({ portal: 'hlth', actor: hlthCurrentUser.email, actorRole: hlthCurrentUser.role, action: editing ? 'user.edit' : 'user.create', details, muniId: jurisdictionMuniId() });
     }
     closeUserModal(); renderUsers();
@@ -65388,8 +65826,9 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   async function deleteUser(id){
     if(!canManageStaff()) return;
     const u = hlthUsers.find(x => x.id === id); if(!u || u.role === ROLE_DIRECTOR || String(u.id) === String(hlthCurrentUser.id)) return;
+    if(u.role === ROLE_SUPERVISOR && (hlthUsers.some(x => x.role === ROLE_INSPECTOR && String(x.supervisorId || '') === String(u.id)) || openCasesOf(u.id))){ toast('Move this Supervisor\u2019s inspectors and open cases to another Supervisor before deleting the account.'); return; }
     const open = assignedCount(u);
-    const msg = `Delete ${u.name}'s login?` + (open ? ` They have ${open} open inspection(s); those will go back to awaiting assignment.` : '') + ' This cannot be undone.';
+    const msg = `Delete ${u.name}'s login?` + (open ? ` They have ${open} open inspection(s); those will go back to their Supervisor to assign again.` : '') + ' This cannot be undone.';
     const ok = window.atdConfirm ? await window.atdConfirm(msg) : window.confirm(msg);
     if(!ok) return;
     await window.atdDeleteHealthUser(u.agencyId, u.id);
@@ -65883,7 +66322,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     $('hlth_flagTitle').textContent = direct ? 'Add to the Health watch list' : 'Request a watch list flag';
     $('hlth_flagSub').textContent = direct
       ? 'Once flagged, any new application this person is named on is rejected automatically across Atendify, with a message naming your department.'
-      : 'Your Supervisor or Director will review this request. Nothing changes for the applicant until it is accepted.';
+      : 'Your Supervisor or the Medical Officer of Health will review this request. Nothing changes for the applicant until it is accepted.';
     $('hlth_flagSaveBtn').textContent = direct ? 'Add to watch list' : 'Send request';
     $('hlth_flagWhoGroup').classList.toggle('hidden', mode !== 'app');
     $('hlth_flagManualGroup').classList.toggle('hidden', mode !== 'manual');
@@ -66054,7 +66493,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
         if(start != null && now > start + sla.assign.hours * 3600000)
           out.push({ stage: 'Assignment', target: `Assign within ${sla.assign.hours} hour${sla.assign.hours === 1 ? '' : 's'} of submission`, over: now - (start + sla.assign.hours * 3600000), owner: 'Not assigned' });
       }
-      if(sla.inspect.enabled && s === 'assigned' && i && i.assignedAt && sla.inspect.days >= 1){
+      if(sla.inspect.enabled && (phaseOf(a) === 'inspection' || phaseOf(a) === 'returned') && i && i.assignedAt && sla.inspect.days >= 1){
         const due = new Date(i.assignedAt).getTime() + sla.inspect.days * DAY;
         if(!isNaN(due) && now > due) out.push({ stage: 'Inspection', target: `Inspect within ${sla.inspect.days} day${sla.inspect.days === 1 ? '' : 's'} of assignment`, over: now - due, owner: i.assignedToName || '' });
       }
@@ -66081,7 +66520,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     if(sla.assign.enabled) on.push(`assignment within ${sla.assign.hours} hour${sla.assign.hours === 1 ? '' : 's'} of submission`);
     if(sla.inspect.enabled) on.push(`inspection within ${sla.inspect.days} day${sla.inspect.days === 1 ? '' : 's'} of assignment`);
     if(sla.monitor.enabled) on.push(`event-day visit recorded within ${sla.monitor.days} day${sla.monitor.days === 1 ? '' : 's'} of the event`);
-    $('hlth_slaSummary').textContent = on.length ? `Policy set by your Director: ${on.join('; ')}.` : 'No SLA targets are switched on. Your Director can set them under Monitoring & SLA policy.';
+    $('hlth_slaSummary').textContent = on.length ? `Policy set by the Medical Officer of Health: ${on.join('; ')}.` : 'No SLA targets are switched on. The Medical Officer of Health can set them under Monitoring & SLA policy.';
     const rows = allBreaches();
     $('hlth_slaBody').innerHTML = rows.length ? rows.map(b => `<tr>
       <td><strong>${esc(b.app.appNumber)}</strong><div class="cell-sub">${esc(b.app.applicant)}</div></td>
@@ -66196,7 +66635,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     add(s.venueApprovedAt, 'Municipal Corporation', 'Venue inspection or approval recorded.');
     add(s.recommendationMadeAt, 'Municipal Corporation', `Recommendation recorded: ${esc(s.recommendation || '—')}${s.recommendedBy ? ' (by ' + esc(s.recommendedBy) + ')' : ''}.`);
     add(s.decidedAt, 'Municipal Corporation', `Final decision: ${esc(s.status)}${s.finalDecision ? ' — ' + esc(s.finalDecision) : ''}.`);
-    ((i && i.history) || []).forEach(h => add(h.at, 'Health Department' + (h.role ? ` (${esc(h.role)})` : ''), `${esc(h.detail || h.action || '')}${h.by ? ' <span style="color:var(--text-muted);">— ' + esc(h.by) + '</span>' : ''}`));
+    ((i && i.history) || []).forEach(h => add(h.at, 'Health Department' + (h.role ? ` (${esc(roleLabel(h.role))})` : ''), `${esc(h.detail || h.action || '')}${h.by ? ' <span style="color:var(--text-muted);">— ' + esc(h.by) + '</span>' : ''}`));
     return out.sort((x, y) => new Date(x.iso) - new Date(y.iso));
   }
   function timelineHtml(a){
@@ -66210,45 +66649,117 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   }
 
   // ---------------- Official Use cards ----------------
+  const CHAIN_POS = { 'unrouted': 0, 'with-supervisor': 1, 'inspection': 2, 'returned': 2, 'review-supervisor': 3, 'review-deputy': 4, 'review-chief': 5, 'final': 7 };
+  function chainStepsHtml(a){
+    const i = hlthInspections[a.appNumber]; const ph = phaseOf(a); const pos = CHAIN_POS[ph];
+    const steps = [
+      ['Supervisor', i && i.supervisorName ? i.supervisorName : 'Chief or Deputy assigns'],
+      ['Inspector', i && i.assignedToName ? i.assignedToName : 'Supervisor assigns'],
+      ['Recommendation', i && i.recommendation ? i.recommendation.submittedByName : 'Inspector submits'],
+      ['Supervisor review', i && i.supervisorName ? i.supervisorName : 'Approves or rejects'],
+      ['Deputy Chief', 'Approves or rejects'],
+      ['Chief Officer', 'Final approval'],
+      ['Municipal Corporation', ph === 'final' ? 'Result sent' : 'Receives the result']
+    ];
+    return '<ol class="hlth-chain" aria-label="Where this case is in the approval chain">' + steps.map((st, ix) => {
+      const done = ix < pos, cur = ix === pos;
+      return `<li class="${done ? 'done' : cur ? (ph === 'returned' ? 'current warn' : 'current') : ''}"${cur ? ' aria-current="step"' : ''}><span>${esc(st[0])}<span class="sr">${done ? ' (done)' : cur ? ' (current step)' : ''}</span></span><small>${esc(st[1])}</small></li>`;
+    }).join('') + '</ol>';
+  }
+  function reviewLogHtml(i){
+    const r = i && i.recommendation; if(!r) return '';
+    const log = (i.reviews || []).filter(x => x.round === r.round);
+    if(!log.length) return '';
+    return '<div style="margin-top:8px;">' + log.map(x => `<div class="cell-sub" style="font-size:12.5px;">${esc(STAGE_ROLE[x.stage] || x.stage)} ${esc(x.decision.toLowerCase())} — ${esc(x.by)}, ${esc(String(x.at).slice(0,10))}${x.note ? ': ' + esc(x.note) : ''}</div>`).join('') + '</div>';
+  }
   function inspectionCardHtml(a){
-    const i = hlthInspections[a.appNumber]; const s = stateOf(a);
-    const canRecord = !a.closed && s !== 'passed' && s !== 'unassigned' && canRecordOn(i);
-    const canAssignNow = can('inspections.assign') && s !== 'passed' && !a.closed;
-    const hasAssignee = !!(i && i.assignedToId);
-    const reassigning = hasAssignee && hlthReassignApp === a.appNumber;
-    // Once assigned, the dropdown and Assign button go away; Reassign brings the list back.
-    const showPicker = canAssignNow && (!hasAssignee || reassigning);
-    const insList = inspectors().filter(u => !(reassigning && i && String(i.assignedToId) === String(u.id)));
-    const assignCtl = showPicker ? `
-      <div class="field-group" style="max-width:360px; margin-top:12px;">
-        <label for="hlth_assignSelect">${reassigning ? 'Reassign to' : 'Assign to an inspector'}</label>
+    const i = hlthInspections[a.appNumber]; const ph = phaseOf(a); const s = stateOf(a);
+    const open = !a.closed; const inReview = ph.indexOf('review-') === 0; const passed = !!(i && i.status === 'Passed');
+    // --- Supervisor assignment (Chief Officer / Deputy Chief) ---
+    const pickSup = open && can('applications.assignSupervisor') && !inReview && !passed;
+    const hasSup = !!(i && i.supervisorId);
+    const reSup = hasSup && hlthReassignSupApp === a.appNumber;
+    const supList = supervisors().filter(u => !(reSup && String(i.supervisorId) === String(u.id)));
+    const supCtl = pickSup && (!hasSup || reSup) ? `
+      <div class="field-group" style="max-width:380px; margin-top:12px;">
+        <label for="hlth_supSelect">${reSup ? 'Move to Supervisor' : 'Assign to a Supervisor'}</label>
+        <select id="hlth_supSelect">
+          <option value="">Choose a Supervisor</option>
+          ${supList.map(u => `<option value="${esc(u.id)}">${esc(u.name)} (${teamOf(u.id).length} inspector${teamOf(u.id).length === 1 ? '' : 's'}, ${openCasesOf(u.id)} open case${openCasesOf(u.id) === 1 ? '' : 's'})</option>`).join('')}
+        </select>
+        ${supList.length ? '' : '<div class="field-hint" style="font-size:12.5px; color:var(--text-muted); margin-top:4px;">There is no active Supervisor yet. ' + (canManageStaff() ? 'Add one from the Users &amp; Roles page.' : 'Ask the Medical Officer of Health to add one.') + '</div>'}
+      </div>
+      <div class="btn-row" style="justify-content:flex-start;"><button class="btn btn-primary btn-sm" onclick="hlth_assignSupervisor()">${reSup ? 'Save change' : 'Assign Supervisor'}</button>${reSup ? ' <button class="btn btn-sm" onclick="hlth_cancelReassignSup()">Cancel</button>' : ''}</div>` : '';
+    // --- Inspector assignment (the Supervisor, from their own team) ---
+    const hasInsp = !!(i && i.assignedToId);
+    const pickInsp = open && !!i && (hasSup || hasInsp) && canAssignInspectorOn(i) && !inReview && !passed;
+    const reInsp = hasInsp && hlthReassignApp === a.appNumber;
+    const team = hasSup ? teamOf(i.supervisorId) : inspectors();
+    const inspList = team.filter(u => !(reInsp && String(i.assignedToId) === String(u.id)));
+    const inspCtl = pickInsp && (!hasInsp || reInsp) ? `
+      <div class="field-group" style="max-width:380px; margin-top:12px;">
+        <label for="hlth_assignSelect">${reInsp ? 'Reassign to' : 'Assign to an inspector'}</label>
         <select id="hlth_assignSelect">
           <option value="">Choose an inspector</option>
-          ${insList.map(u => `<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('')}
+          ${inspList.map(u => `<option value="${esc(u.id)}">${esc(u.name)}${assignedCount(u) ? ' (' + assignedCount(u) + ' open)' : ''}</option>`).join('')}
         </select>
-        ${insList.length ? '' : '<div class="field-hint" style="font-size:12.5px; color:var(--text-muted); margin-top:4px;">No other inspectors yet. ' + (canManageStaff() ? 'Add one from the Users &amp; Roles page.' : 'Ask your Director to add one.') + '</div>'}
+        ${inspList.length ? '' : `<div class="field-hint" style="font-size:12.5px; color:var(--text-muted); margin-top:4px;">${hasSup ? 'No inspectors report to ' + esc(i.supervisorName) + ' yet. ' : 'No inspectors yet. '}${canManageStaff() ? 'Link inspectors to a Supervisor from the Users &amp; Roles page.' : 'Ask the Chief Officer, Deputy Chief or Medical Officer of Health to link one.'}</div>`}
       </div>
-      <div class="btn-row" style="justify-content:flex-start;"><button class="btn btn-primary btn-sm" onclick="hlth_assignInspector()">${reassigning ? 'Save reassignment' : 'Assign'}</button>${reassigning ? ' <button class="btn btn-sm" onclick="hlth_cancelReassign()">Cancel</button>' : ''}</div>` : '';
+      <div class="btn-row" style="justify-content:flex-start;"><button class="btn btn-primary btn-sm" onclick="hlth_assignInspector()">${reInsp ? 'Save reassignment' : 'Assign inspector'}</button>${reInsp ? ' <button class="btn btn-sm" onclick="hlth_cancelReassign()">Cancel</button>' : ''}</div>` : '';
+    // --- Buttons ---
     const actionBtns = [];
-    if(canAssignNow && hasAssignee && !reassigning) actionBtns.push(`<button class="btn" onclick="hlth_startReassign()">Reassign</button>`);
-    if(canRecord && !reassigning) actionBtns.push(`<button class="btn btn-primary" onclick="hlth_openInspectModal()">${s === 'failed' ? 'Record a new inspection' : 'Record inspection'}</button>`);
-    const canRecall = !a.closed && (s === 'passed' || s === 'failed') && canRecordOn(i);
-    if(canRecall) actionBtns.push(`<button class="btn" onclick="hlth_recallInspection()">Recall inspection</button>`);
-    const resultBlock = i && (i.status === 'Passed' || i.status === 'Failed') ? `
+    if(pickSup && hasSup && !reSup) actionBtns.push(`<button class="btn" onclick="hlth_startReassignSup()">Reassign Supervisor</button>`);
+    if(pickInsp && hasInsp && !reInsp) actionBtns.push(`<button class="btn" onclick="hlth_startReassign()">Reassign inspector</button>`);
+    const canSubmit = open && hasInsp && canRecordOn(i) && !reInsp && (ph === 'inspection' || ph === 'returned' || (ph === 'final' && i.status === 'Failed'));
+    if(canSubmit) actionBtns.push(`<button class="btn btn-primary" onclick="hlth_openInspectModal()">${ph === 'returned' ? 'Resubmit recommendation' : ph === 'final' ? 'Submit a new recommendation' : 'Submit recommendation'}</button>`);
+    const rec = i && i.recommendation;
+    if(open && ph === 'review-supervisor' && rec && canRecordOn(i) && String(rec.submittedById) === String(hlthCurrentUser.id)) actionBtns.push(`<button class="btn" onclick="hlth_withdrawRecommendation()">Withdraw recommendation</button>`);
+    const myStage = open ? myReviewStage(i) : null;
+    if(myStage){
+      actionBtns.push(`<button class="btn btn-primary" onclick="hlth_openReview('approve')">${myStage === 'chief' ? 'Approve and send to Municipal' : 'Approve'}</button>`);
+      actionBtns.push(`<button class="btn btn-danger" onclick="hlth_openReview('reject')">Reject with notes</button>`);
+    }
+    if(open && ph === 'final' && canRecallFinal()) actionBtns.push(`<button class="btn" onclick="hlth_recallInspection()">Recall result</button>`);
+    // --- Status text ---
+    let status = '';
+    if(ph === 'unrouted') status = `<p class="col-desc">This application has not been assigned to a Supervisor yet. The Chief Officer or Deputy Chief assigns it.</p>`;
+    else if(ph === 'with-supervisor') status = `<p class="col-desc">Waiting for ${esc(i.supervisorName)} to assign an inspector from their team.</p>`;
+    const ret = i && i.returned && (ph === 'returned' || ph === 'with-supervisor') ? i.returned : null;
+    const retBlock = ret ? `<div class="status-banner warn" style="margin-top:12px;"><span><strong>Returned by ${esc(STAGE_ROLE[ret.stage] || roleLabel(ret.byRole))} ${esc(ret.by)}</strong> on ${esc(String(ret.at).slice(0,10))}. The recommendation (${esc(ret.previous && ret.previous.result || '')}) was rejected: “${esc(ret.note)}” ${esc(i.assignedToName || 'The inspector')} must resubmit a recommendation, and it goes through every approval step again.</span></div>` : '';
+    const waitLine = inReview && !myStage ? `<p class="col-desc" style="margin-top:10px;">Waiting for the ${esc(STAGE_ROLE[rec.stage])}${rec.stage === 'supervisor' && i.supervisorName ? ' (' + esc(i.supervisorName) + ')' : ''} to approve or reject.</p>` : '';
+    const recBlock = rec ? `
       <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--border);">
+        <div style="font-weight:600; margin-bottom:6px;">Recommendation${rec.round > 1 ? ' (resubmission ' + (rec.round - 1) + ')' : ''}</div>
+        ${detailRow('Recommended result', rec.result === 'Passed' ? '<span class="badge badge-green">Pass</span>' : '<span class="badge badge-red">Fail</span>')}
+        ${detailRow('Date of inspection', esc(rec.date))}
+        ${detailRow('Submitted by', `${esc(rec.submittedByName)} <span class="cell-sub" style="display:inline;">on ${esc(String(rec.submittedAt).slice(0,10))}</span>`)}
+        ${detailRow('Note', esc(rec.note || ''))}
+        ${detailRow('Inspection form', i.recFormData ? `${esc(rec.formName || 'Inspection form')} <button class="btn btn-sm" onclick="hlth_viewForm('${esc(a.appNumber)}','rec')">View</button>` : 'None on file')}
+        ${reviewLogHtml(i)}
+      </div>` : '';
+    const resultBlock = i && (i.status === 'Passed' || i.status === 'Failed') && !rec ? `
+      <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--border);">
+        <div style="font-weight:600; margin-bottom:6px;">Final result</div>
         ${detailRow('Result', i.status === 'Passed' ? '<span class="badge badge-green">Passed</span>' : '<span class="badge badge-red">Failed</span>')}
         ${detailRow('Date of inspection', esc(i.inspectionDate))}
-        ${detailRow('Recorded by', esc(i.recordedByName || ''))}
+        ${detailRow('Inspected by', esc(i.recordedByName || ''))}
+        ${i.approvedByName ? detailRow('Approved by', `${esc(i.approvedByName)} <span class="cell-sub" style="display:inline;">Chief Officer, ${esc(String(i.approvedAt || '').slice(0,10))}</span>`) : ''}
         ${detailRow('Note', esc(i.note || ''))}
         ${detailRow('Inspection form', i.formName ? `${esc(i.formName)} <button class="btn btn-sm" onclick="hlth_viewForm('${esc(a.appNumber)}')">View</button>` : 'None on file')}
       </div>` : '';
-    const sub = s === 'passed' ? '<span class="badge badge-green" style="margin-left:8px; font-size:11px;">Passed</span>' : s === 'failed' ? '<span class="badge badge-red" style="margin-left:8px; font-size:11px;">Failed</span>' : '';
-    return `<div class="official-card" id="hlth_inspCard"><h4>Inspection${sub}</h4>
+    const p = PHASES[ph];
+    const sub = ph === 'final' ? (s === 'passed' ? '<span class="badge badge-green" style="margin-left:8px; font-size:11px;">Passed</span>' : '<span class="badge badge-red" style="margin-left:8px; font-size:11px;">Failed</span>') : `<span class="badge ${p.cls}" style="margin-left:8px; font-size:11px;">${esc(p.label)}</span>`;
+    return `<div class="official-card" id="hlth_inspCard"><h4>Inspection and approval${sub}</h4>
       ${a.closed ? `<div class="status-banner warn"><span>This application is ${esc(a.status.toLowerCase())}. No further inspection is needed.</span></div>` : ''}
-      ${i && i.assignedToId ? detailRow('Assigned to', `${esc(i.assignedToName)}${i.assignedAt ? ` <span class="cell-sub" style="display:inline;">on ${esc(i.assignedAt.slice(0,10))}${i.assignedByName ? ' by ' + esc(i.assignedByName) : ''}</span>` : ''}`) : '<p class="col-desc">This application has not been assigned to an inspector yet.</p>'}
-      ${assignCtl}
+      ${chainStepsHtml(a)}
+      ${hasSup ? detailRow('Supervisor', `${esc(i.supervisorName)}${i.supervisorAssignedAt ? ` <span class="cell-sub" style="display:inline;">since ${esc(String(i.supervisorAssignedAt).slice(0,10))}${i.supervisorAssignedByName ? ' by ' + esc(i.supervisorAssignedByName) : ''}</span>` : ''}`) : ''}
+      ${hasInsp ? detailRow('Inspector', `${esc(i.assignedToName)}${i.assignedAt ? ` <span class="cell-sub" style="display:inline;">since ${esc(i.assignedAt.slice(0,10))}${i.assignedByName ? ' by ' + esc(i.assignedByName) : ''}</span>` : ''}`) : ''}
+      ${status}
+      ${retBlock}
+      ${supCtl}${inspCtl}
+      ${waitLine}
       ${actionBtns.length ? `<div class="btn-row" style="justify-content:flex-start; gap:10px; flex-wrap:wrap; margin-top:14px;">${actionBtns.join('')}</div>` : ''}
-      ${resultBlock}</div>`;
+      ${recBlock}${resultBlock}</div>`;
   }
 
   function monitoringCardHtml(a){
@@ -66373,7 +66884,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
             ${slaHits.length ? `<div class="status-banner bad"><span>SLA missed: ${slaHits.map(b => esc(b.stage) + ' (' + esc(fmtOver(b.over)) + ' overdue)').join('; ')}.</span></div>` : ''}
             ${detailRow('Municipal application status', esc(a.status))}
             ${detailRow('Municipal fee payment', a.paymentVerified ? 'Verified' : 'Not verified')}
-            ${detailRow('Ministry of Health Approval', s === 'passed' ? 'Approved \u2014 inspection passed' : s === 'failed' ? 'Not approved \u2014 inspection failed' : (hd ? esc(hd.status || 'Not Uploaded') : '\u2014'))}
+            ${detailRow('Ministry of Health Approval', s === 'passed' && phaseOf(a) === 'final' ? 'Approved \u2014 inspection passed' : s === 'failed' && phaseOf(a) === 'final' ? 'Not approved \u2014 inspection failed' : (hd ? esc(hd.status || 'Not Uploaded') : '\u2014'))}
           </div>
           ${submissionCardsHtml(a)}
         </div>
@@ -66397,7 +66908,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     $('hlth_profileNameInput').value = hlthCurrentUser.name || '';
     $('hlth_profileEmailInput').value = hlthCurrentUser.email || '';
     $('hlth_profilePhoneInput').value = hlthCurrentUser.phone || '';
-    $('hlth_profileRoleDisplay').value = hlthCurrentUser.role || '';
+    $('hlth_profileRoleDisplay').value = roleLabel(hlthCurrentUser.role);
     $('hlth_profileBranchDisplay').value = hlthCurrentBranch ? hlthCurrentBranch.name : '';
     if(window.atdRenderSessionsInto) window.atdRenderSessionsInto('hlthSessionsBody');
   }
