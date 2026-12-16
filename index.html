@@ -7566,7 +7566,7 @@
       // The Approved / Rejected email is checked against the saved record, and
       // the screen saves it a moment after sending, so a "not yet" answer is
       // retried briefly.
-      for(var attempt = 0; attempt < 3; attempt++){
+      for(var attempt = 0; attempt < 5; attempt++){
         var res = await fetch(window.ATD_SUPABASE_URL + '/functions/v1/send-email-v2', {
           method: 'POST',
           headers: {
@@ -52342,6 +52342,7 @@ async function setFinalStatus(status){
   const applicantEmail = a.raw && a.raw.applicant && a.raw.applicant.email;
   const applicantName = a.raw && a.raw.applicant && a.raw.applicant.name;
   const municipalityName = (a.raw && a.raw.municipalityName) || myMunicipalityName();
+  const afterSaveEmails = [];
 
   if(status === 'Approved'){
     const permit = generatePermit(a);
@@ -52350,9 +52351,10 @@ async function setFinalStatus(status){
       // but that field is metadata on the permit record, not proof an email
       // went out. This call is what actually sends it (best-effort; see
       // atdSendEmail above — the toast below no longer overclaims).
-      window.atdSendEmail('application_approved', applicantEmail, {
+      // Sent only after the decision is saved (see below): the email service checks the saved record.
+      afterSaveEmails.push(() => window.atdSendEmail('application_approved', applicantEmail, {
         appNumber: a.appNumber, applicantName, municipalityName, permitNumber: permit.number
-      });
+      }));
       window.atdNotifyApplicant(applicantEmail, 'application_approved',
         `Your application ${a.appNumber} was approved. Permit ${permit.number} is ready.`, a.appNumber);
     }
@@ -52362,9 +52364,9 @@ async function setFinalStatus(status){
       a.finalDecision = `Rejected by ${currentUser.name}: ${rejectReason}`;
     }
     if(applicantEmail && status === 'Rejected'){
-      window.atdSendEmail('application_rejected', applicantEmail, {
+      afterSaveEmails.push(() => window.atdSendEmail('application_rejected', applicantEmail, {
         appNumber: a.appNumber, applicantName, municipalityName, reason: rejectReason
-      });
+      }));
       window.atdNotifyApplicant(applicantEmail, 'application_rejected',
         `Your application ${a.appNumber} was not approved by ${municipalityName}: ${rejectReason}`, a.appNumber);
     }
@@ -52372,7 +52374,9 @@ async function setFinalStatus(status){
     muni_showToast(`${a.appNumber} marked as ${status}.`);
   }
 
-  persistIfFromStorage(a);
+  const savedPromise = persistIfFromStorage(a);
+  // The Approved / Rejected email is checked against the saved record, so it goes out once the save has finished.
+  savedPromise.then(saved => { if(saved !== false) afterSaveEmails.forEach(send => { try{ send(); }catch(e){} }); }).catch(() => {});
   renderAppDetail();
   muni_renderAll();
 }
@@ -60969,7 +60973,7 @@ async function submitJcfApp(){
           `<div style="font-weight:400; font-size:13px; line-height:1.5; margin-top:4px;">Bring valid photo ID. Your permit cannot be issued until an officer at the Police Division confirms your visit.</div></div></div>`);
         const esEmail = (poaData && poaData.applicantEmail) || record.ownerEmail;
         if(esEmail){
-          window.atdSendEmail('enhanced_security_required', esEmail, { appNumber: number, kind: 'jcf', trackingCode: record.linkedTrackingCode });
+          window.atdSendEmail('enhanced_security_required', esEmail, { appNumber: number, kind: 'jcf', trackingCode: record.linkedTrackingCode || record.trackingCode });
           window.atdNotifyApplicant(esEmail, 'enhanced_security_required', window.ATD_ENHANCED_SECURITY_MESSAGE + ` (Application ${number})`, number);
         }
       }
