@@ -5455,7 +5455,7 @@
   var ATDBackend = {
     isConfigured: function () { return !!client; },
 
-    get: async function (key) {
+    get: async function (key, shared, opts) {
       if (!client) return resolved({ value: undefined });
       try {
         var res = await atdWithClockSkewRetry(function () {
@@ -5465,6 +5465,9 @@
           if (res.error) window.atdShowDebugError('storage.get(' + key + ')', res.error);
           return resolved({ value: undefined });
         }
+        // opts.noFiles: the caller only needs the record's fields, not the uploaded files
+        // inside it, so skip downloading them (offloaded files stay as { __storageRef } markers).
+        if (opts && opts.noFiles) return resolved({ value: JSON.stringify(res.data.value) });
         var rehydrated = await rehydrateLargeFields(res.data.value);
         return resolved({ value: JSON.stringify(rehydrated) });
       } catch (e) {
@@ -52850,27 +52853,30 @@ function printPermit(){
 // note. Applied once per inspection (inspectionRef) and saved back so the
 // applicant's own view agrees.
 window.muniHealthInfo = window.muniHealthInfo || {};
-async function muni_applyHealthInspections(fetched){
+// Reads the department's inspection and monitoring-fee records, several at a time, without
+// downloading the uploaded inspection forms (they are only fetched if one has to be applied).
+async function muni_fetchHealthData(){
+  const insp = {}, fees = {};
+  if(!window.storage) return { insp, fees, ok: false };
+  let ok = true;
+  const readAll = async (prefix, into, idKey, opts) => {
+    const list = await window.storage.list(prefix, true);
+    const keys = (list && list.keys) || [];
+    const got = await window.atdMapLimit(keys, 8, async key => { const r = await window.storage.get(key, true, opts); return r && r.value ? JSON.parse(r.value) : null; });
+    got.forEach(x => { if(x && x[idKey]) into[x[idKey]] = x; });
+  };
+  try{ await readAll('healthInspection:', insp, 'appNumber', { noFiles: true }); }catch(e){ ok = false; }
+  try{ await readAll('healthMonitorFee:', fees, 'appNumber'); }catch(e){}
+  return { insp, fees, ok };
+}
+async function muni_applyHealthInspections(fetched, pre){
   window.muniHealthInfo = {};
   if(!window.storage || muni_financeView()) return;
   const HDOC = 'Ministry of Health Approval';
-  const insp = {};
-  try{
-    const list = await window.storage.list('healthInspection:', true);
-    for(const key of ((list && list.keys) || [])){
-      try{
-        const r = await window.storage.get(key, true);
-        if(r && r.value){ const i = JSON.parse(r.value); if(i && i.appNumber) insp[i.appNumber] = i; }
-      }catch(e){}
-    }
-  }catch(e){ return; }
-  window.muniHealthFees = {};
-  try{
-    const fl = await window.storage.list('healthMonitorFee:', true);
-    for(const key of ((fl && fl.keys) || [])){
-      try{ const r = await window.storage.get(key, true); if(r && r.value){ const f = JSON.parse(r.value); if(f && f.appNumber) window.muniHealthFees[f.appNumber] = f; } }catch(e){}
-    }
-  }catch(e){}
+  const data = await (pre || muni_fetchHealthData());
+  if(!data.ok) return;
+  const insp = data.insp;
+  window.muniHealthFees = data.fees;
   Object.keys(insp).forEach(k => { const c = Object.assign({}, insp[k]); delete c.formData; delete c.flagRequests; delete c.recFormData; delete c.recommendation; delete c.reviews; delete c.returned; window.muniHealthInfo[k] = c; });
   if(!Object.keys(insp).length) return;
   for(const f of fetched){
@@ -52882,6 +52888,10 @@ async function muni_applyHealthInspections(fetched){
     if(!name) continue;
     const d = docs[name] || {};
     if(d.inspectionRef === i.recordedAt) continue;
+    const needsApply = (i.status === 'Passed' && d.status !== 'Approved') || (i.status === 'Failed' && (!d.status || d.status === 'Not Uploaded'));
+    if(!needsApply) continue;
+    // Only now is the uploaded inspection form itself needed.
+    try{ const full = await window.storage.get('healthInspection:' + rec.appNumber, true); if(full && full.value) i.formData = JSON.parse(full.value).formData; }catch(e){}
     let next = null;
     const by = i.recordedByName || 'the Health Department';
     if(i.status === 'Passed' && d.status !== 'Approved'){
@@ -52900,6 +52910,13 @@ async function muni_applyHealthInspections(fetched){
   }
 }
 
+// Run fn over items with at most `limit` requests in flight; results keep the order of items.
+window.atdMapLimit = async function(items, limit, fn){
+  const out = new Array(items.length); let next = 0;
+  const worker = async () => { while(true){ const i = next++; if(i >= items.length) return; try{ out[i] = await fn(items[i], i); }catch(e){ out[i] = undefined; } } };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+};
 async function loadSubmittedApplications(silent, btnId){
   if(!window.storage){
     return;
@@ -52915,6 +52932,7 @@ async function loadSubmittedApplications(silent, btnId){
 
   try{
     const fetched = [];
+    let healthPre = null;
     // A payment-only officer (the Accountant) gets a finance-only copy of each
     // application from the database instead of the full records.
     let financeRows = null;
@@ -52926,19 +52944,16 @@ async function loadSubmittedApplications(silent, btnId){
     if(financeRows){
       financeRows.forEach(r => { if(r && r.value) fetched.push({ key: r.key, rec: r.value }); });
     } else {
+    // The Health Department's records are fetched at the same time as the applications.
+    healthPre = muni_fetchHealthData();
     const listResult = await window.storage.list('application:', true);
     const keys = (listResult && listResult.keys) || [];
-    for(const key of keys){
-      try{
-        const result = await window.storage.get(key, true);
-        if(result && result.value){
-          const rec = JSON.parse(result.value);
-          fetched.push({ key, rec });
-        }
-      } catch(err){
-        // skip unreadable record
-      }
-    }
+    // Several records at once instead of one after another: the wait is network round trips.
+    const got = await window.atdMapLimit(keys, 8, async key => {
+      const result = await window.storage.get(key, true);
+      return result && result.value ? { key, rec: JSON.parse(result.value) } : null;
+    });
+    got.forEach(g => { if(g) fetched.push(g); });
     }
 
     // Municipal Credit requests live in the database (security_municipal_credit.sql);
@@ -52946,7 +52961,7 @@ async function loadSubmittedApplications(silent, btnId){
     let mcServerRows = null;
     try{ if(mcServerMode()) mcServerRows = await window.ATDBackend.municipalCreditRequests(); }catch(e){ mcServerRows = null; }
 
-    try{ await muni_applyHealthInspections(fetched); }catch(e){}
+    try{ await muni_applyHealthInspections(fetched, healthPre); }catch(e){}
 
     // Remove previously-loaded storage records, then re-merge fresh copies
     applications = applications.filter(a => !a._fromStorage);
@@ -64989,30 +65004,28 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     if(hlthLoadedOnce && !force) return;
     const muniId = jurisdictionMuniId();
     const out = [];
+    let inspListPre = null;
     try{
-      const list = await window.storage.list('application:', true);
-      for(const key of ((list && list.keys) || [])){
-        try{
-          const r = await window.storage.get(key, true);
-          if(!r || !r.value) continue;
-          const rec = JSON.parse(r.value);
-          if(muniId == null || String(rec.muniId) !== String(muniId)) continue;
-          if(!isHealthRequired(rec)) continue;
-          out.push(summarize(rec));   // the referral rules (payment) are applied below, once inspections are loaded
-        }catch(e){}
-      }
+      const [list, ilist] = await Promise.all([window.storage.list('application:', true), window.storage.list('healthInspection:', true)]);
+      inspListPre = ilist;
+      const got = await window.atdMapLimit((list && list.keys) || [], 8, async key => {
+        const r = await window.storage.get(key, true);
+        if(!r || !r.value) return null;
+        const rec = JSON.parse(r.value);
+        if(muniId == null || String(rec.muniId) !== String(muniId)) return null;
+        if(!isHealthRequired(rec)) return null;
+        return summarize(rec);   // the referral rules (payment) are applied below, once inspections are loaded
+      });
+      got.forEach(x => { if(x) out.push(x); });
     }catch(e){ toast('Could not load applications right now.'); }
     const insp = {};
     try{
-      const list = await window.storage.list('healthInspection:', true);
-      for(const key of ((list && list.keys) || [])){
-        try{
-          const r = await window.storage.get(key, true);
-          if(!r || !r.value) continue;
-          const rec = JSON.parse(r.value);
-          if(rec && rec.appNumber) insp[rec.appNumber] = rec;
-        }catch(e){}
-      }
+      const list = inspListPre || await window.storage.list('healthInspection:', true);
+      const got = await window.atdMapLimit((list && list.keys) || [], 8, async key => {
+        const r = await window.storage.get(key, true);
+        return r && r.value ? JSON.parse(r.value) : null;
+      });
+      got.forEach(rec => { if(rec && rec.appNumber) insp[rec.appNumber] = rec; });
     }catch(e){}
     // Rules of referral: an application reaches the Health Department only once the Municipal Corporation has
     // verified its municipal fee payment. One that is already assigned or inspected stays, so work in progress
