@@ -16668,8 +16668,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         <h2>Every application that needs a health inspection, in one place.</h2>
         <p>See each application your municipal corporation receives that requires Ministry of Health approval, assign it to an inspector, and keep the inspection form and result on record.</p>
         <div class="login-visual-roles">
-          <div><span class="dot"></span> Medical Officer of Health — owns the department and oversees every case</div>
-          <div><span class="dot"></span> Chief Officer and Deputy Chief — assign cases to Supervisors and give the final approvals</div>
+          <div><span class="dot"></span> Medical Officer of Health — owns the department and gives the last approval</div>
+          <div><span class="dot"></span> Chief Officer and Deputy Chief — assign cases to Supervisors and approve before the Medical Officer</div>
           <div><span class="dot"></span> Supervisor — assigns inspectors and reviews their recommendations</div>
           <div><span class="dot"></span> Inspector — carries out the inspection and submits a recommendation</div>
         </div>
@@ -16869,6 +16869,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
               <option value="review-supervisor">Supervisor review</option>
               <option value="review-deputy">Deputy Chief review</option>
               <option value="review-chief">Chief Officer review</option>
+              <option value="review-moh">Medical Officer review</option>
               <option value="monitor">Enhanced monitoring</option>
               <option value="sla">SLA missed</option>
             </select>
@@ -16995,7 +16996,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
               <button class="btn btn-primary" id="hlth_permSaveBtn" onclick="hlth_savePerms()">Save permissions</button>
             </div>
           </div>
-          <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 6px;">Choose what each role can do in your department. The Medical Officer of Health oversees the department but is not in the inspection or approval line. Changes reach people the next time they open a page or sign in.</p>
+          <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 6px;">Choose what each role can do in your department. The Medical Officer of Health oversees the department and gives the last approval after the Chief Officer, but is not in the Supervisor or Inspector steps. Changes reach people the next time they open a page or sign in.</p>
           <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 14px;" id="hlth_permMeta"></p>
           <div class="status-banner bad hidden" id="hlth_permError" style="margin-bottom:12px;"><span></span></div>
           <div style="overflow-x:auto;">
@@ -64393,7 +64394,8 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     { group: 'Approval chain', items: [
       { key: 'recommendations.supervisor', label: 'Review as Supervisor', desc: 'Approve or reject the recommendations of their own inspectors. A rejection needs notes and sends the case back to the inspector.' },
       { key: 'recommendations.deputy', label: 'Approve as Deputy Chief', desc: 'Approve or reject a recommendation the Supervisor has approved. A rejection goes straight back to the inspector.' },
-      { key: 'recommendations.chief', label: 'Give the final approval as Chief Officer', desc: 'The last step. Approving sends the result to the Municipal Corporation. Also lets them recall a final result.' } ] },
+      { key: 'recommendations.chief', label: 'Approve as Chief Officer', desc: 'Approve or reject a recommendation the Deputy Chief has approved. Approving sends it to the Medical Officer of Health for the last approval. Also lets them recall a final result.' },
+      { key: 'recommendations.moh', label: 'Give the last approval as Medical Officer of Health', desc: 'The final step. Approving records the result and sends it to the Municipal Corporation. Reserved for the Medical Officer of Health.' } ] },
     { group: 'Enhanced Health Monitoring', items: [
       { key: 'monitoring.toggle', label: 'Turn monitoring on or off', desc: 'Require or remove Enhanced Health Monitoring, and remove a recorded visit.' },
       { key: 'monitoring.visit', label: 'Record event-day visits', desc: 'Record the extra visit made on the day of the event, on their own assigned applications.' },
@@ -64419,7 +64421,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     Supervisor: ['inspections.assign','inspections.recordAny','recommendations.supervisor','monitoring.toggle','monitoring.visit','monitoring.requestPayment','monitoring.verifyPayment','flags.request','flags.direct','flags.decide','watchlist.view','sla.view','reports.view','reports.export'],
     Inspector: ['inspections.record','monitoring.visit','flags.request']
   };
-  // The Medical Officer of Health owns and oversees the department but is not part of the inspection or approval line.
+  // The Medical Officer of Health owns the department and gives the last approval (recommendations.moh), but is not in the Supervisor, Inspector, Deputy or Chief steps.
   const MOH_OUT = ['inspections.record','recommendations.supervisor','recommendations.deputy','recommendations.chief'];
   let hlthPerms = null;
   let hlthAppsView = 'pending'; // which Applications list is open: pending | approved | rejected
@@ -64445,6 +64447,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   }
   const can = key => {
     if(!hlthCurrentUser) return false;
+    if(key === 'recommendations.moh') return isDirector();   // the last approval is the Medical Officer of Health's alone
     if(isDirector()) return MOH_OUT.indexOf(key) === -1;
     const m = hlthPerms && hlthPerms[hlthCurrentUser.role];
     return !!(m && m[key]);
@@ -65061,7 +65064,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     return 'assigned';
   }
   // ---- Where a case is in the chain ----
-  // unrouted -> with-supervisor -> inspection -> review-supervisor -> review-deputy -> review-chief -> final
+  // unrouted -> with-supervisor -> inspection -> review-supervisor -> review-deputy -> review-chief -> review-moh -> final
   // A rejection sends it to 'returned' (back with the inspector, who must resubmit).
   const PHASES = {
     'unrouted': { label: 'Awaiting supervisor', cls: 'badge-gray', owner: 'Chief Officer or Deputy Chief assigns a Supervisor' },
@@ -65070,10 +65073,11 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     'returned': { label: 'Returned to inspector', cls: 'badge-amber', owner: 'Inspector resubmits the recommendation' },
     'review-supervisor': { label: 'Supervisor review', cls: 'badge-blue', owner: 'Supervisor approves or rejects' },
     'review-deputy': { label: 'Deputy Chief review', cls: 'badge-blue', owner: 'Deputy Chief approves or rejects' },
-    'review-chief': { label: 'Chief Officer review', cls: 'badge-blue', owner: 'Chief Officer gives the final approval' },
+    'review-chief': { label: 'Chief Officer review', cls: 'badge-blue', owner: 'Chief Officer approves or rejects' },
+    'review-moh': { label: 'Medical Officer review', cls: 'badge-blue', owner: 'Medical Officer of Health gives the last approval' },
     'final': { label: 'Decided', cls: 'badge-green', owner: 'Result sent to the Municipal Corporation' }
   };
-  const PHASE_ORDER = ['unrouted','with-supervisor','inspection','returned','review-supervisor','review-deputy','review-chief'];
+  const PHASE_ORDER = ['unrouted','with-supervisor','inspection','returned','review-supervisor','review-deputy','review-chief','review-moh'];
   function phaseOfRec(i){
     if(i && i.recommendation && i.recommendation.stage) return 'review-' + i.recommendation.stage;
     if(i && (i.status === 'Passed' || i.status === 'Failed')) return 'final';
@@ -65162,6 +65166,8 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   function dashAction(a){
     const i = hlthInspections[a.appNumber]; const ph = phaseOf(a);
     if(a.closed) return null;
+    // The Medical Officer of Health's own queue is the last approval; the day-to-day steps belong to the team.
+    if(isDirector()) return (ph.indexOf('review-') === 0 && myReviewStage(i)) ? 'Review' : null;
     if(ph === 'unrouted' && can('applications.assignSupervisor')) return 'Assign Supervisor';
     if(ph === 'with-supervisor' && canAssignInspectorOn(i)) return 'Assign inspector';
     if((ph === 'inspection' || ph === 'returned') && i && isMine(i) && can('inspections.record')) return ph === 'returned' ? 'Resubmit' : 'Inspect';
@@ -65170,11 +65176,11 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   }
   function myPhases(){
     const set = {};
-    if(isDirector()) return set;
+    if(isDirector()){ set['review-moh'] = 1; return set; }
     if(can('applications.assignSupervisor')) set['unrouted'] = 1;
     if(can('inspections.assign')) set['with-supervisor'] = 1;
     if(can('inspections.record')){ set['inspection'] = 1; set['returned'] = 1; }
-    ['supervisor','deputy','chief'].forEach(st => { if(can('recommendations.' + st)) set['review-' + st] = 1; });
+    ['supervisor','deputy','chief','moh'].forEach(st => { if(can('recommendations.' + st)) set['review-' + st] = 1; });
     return set;
   }
   function dashRow(a, label){
@@ -65191,7 +65197,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const mine = myPhases();
     const step = (k, n, label, owner) => `<button type="button" class="hlth-pipe-step${mine[k] ? ' mine' : ''}${n ? '' : ' zero'}${k === 'returned' && n ? ' warn' : ''}" onclick="hlth_goStage('${k}')" aria-label="${esc(label)}: ${n}. ${esc(owner)}"><div class="pn">${n}</div><div class="pl">${esc(label)}</div><div class="po">${esc(owner)}</div></button>`;
     return `<div class="panel" style="margin-bottom:18px;"><div class="panel-head"><h2>Where the cases are</h2></div>
-      <p style="font-size:13.5px; color:var(--text-muted); margin:-6px 0 12px;">Every open case moves left to right: a Supervisor is chosen, an inspector inspects and recommends, then the Supervisor, Deputy Chief and Chief Officer each approve before the result goes to the Municipal Corporation.${isDirector() ? '' : ' Steps outlined in blue are yours to act on.'}</p>
+      <p style="font-size:13.5px; color:var(--text-muted); margin:-6px 0 12px;">Every open case moves left to right: a Supervisor is chosen, an inspector inspects and recommends, then the Supervisor, Deputy Chief, Chief Officer and Medical Officer of Health each approve before the result goes to the Municipal Corporation. Steps outlined in blue are yours to act on.</p>
       <div class="hlth-pipe">${PHASE_ORDER.map(k => step(k, counts[k], PHASES[k].label, PHASES[k].owner)).join('')}${step('final', passed + failed, 'Decided', `${passed} passed · ${failed} failed`)}</div></div>`;
   }
   function workloadHtml(list){
@@ -65219,7 +65225,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     if(!(canManageStaff() || isDirector())) return '';
     const staff = myStaff().filter(u => u.status === 'Active'); const out = [];
     const none = r => !staff.some(u => u.role === r);
-    if(none(ROLE_CHIEF)) out.push('There is no active Chief Officer. Recommendations will wait at the final approval step until one is added.');
+    if(none(ROLE_CHIEF)) out.push('There is no active Chief Officer. Recommendations will wait at the Chief Officer step until one is added.');
     if(none(ROLE_DEPUTY)) out.push('There is no active Deputy Chief. Recommendations will wait at the Deputy Chief step until one is added.');
     if(none(ROLE_SUPERVISOR)) out.push('There is no active Supervisor, so applications cannot be assigned yet.');
     const loose = staff.filter(u => u.role === ROLE_INSPECTOR && !staff.some(x => x.role === ROLE_SUPERVISOR && String(x.id) === String(u.supervisorId || '')));
@@ -65238,10 +65244,10 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const fin = st => mine.filter(a => phaseOf(a) === 'final' && stateOf(a) === st).length;
     const visitDue = mine.filter(a => { const m = monitoringOf(a); return monitoringApplies(a) && m.required && !m.expired && !m.visit; }).length;
     const cards = sc === 'mine'
-      ? [['Waiting for my inspection', nPh('inspection')], ['Returned to me', nPh('returned')], ['Waiting for review', nPh('review-supervisor','review-deputy','review-chief')], ['Passed', fin('passed')], ['Failed', fin('failed')]]
+      ? [['Waiting for my inspection', nPh('inspection')], ['Returned to me', nPh('returned')], ['Waiting for review', nPh('review-supervisor','review-deputy','review-chief','review-moh')], ['Passed', fin('passed')], ['Failed', fin('failed')]]
       : sc === 'team'
-      ? [['Need an inspector', nPh('with-supervisor')], ['With my inspectors', nPh('inspection')], ['Returned to inspectors', nPh('returned')], ['Waiting for my review', open.filter(a => myReviewStage(hlthInspections[a.appNumber])).length], ['With Deputy Chief or Chief', nPh('review-deputy','review-chief')], ['Passed', fin('passed')], ['Failed', fin('failed')], ['Monitoring, visit due', visitDue]]
-      : [['Awaiting a Supervisor', nPh('unrouted')], ['With supervisors and inspectors', nPh('with-supervisor','inspection','returned')], ['In the approval chain', nPh('review-supervisor','review-deputy','review-chief')], ['Returned to inspectors', nPh('returned')], ['Passed', fin('passed')], ['Failed', fin('failed')], ['Monitoring, visit due', visitDue], ['SLA targets missed', allBreaches().length]];
+      ? [['Need an inspector', nPh('with-supervisor')], ['With my inspectors', nPh('inspection')], ['Returned to inspectors', nPh('returned')], ['Waiting for my review', open.filter(a => myReviewStage(hlthInspections[a.appNumber])).length], ['With Deputy, Chief or Medical Officer', nPh('review-deputy','review-chief','review-moh')], ['Passed', fin('passed')], ['Failed', fin('failed')], ['Monitoring, visit due', visitDue]]
+      : [['Awaiting a Supervisor', nPh('unrouted')], ['With supervisors and inspectors', nPh('with-supervisor','inspection','returned')], ['In the approval chain', nPh('review-supervisor','review-deputy','review-chief','review-moh')], ['Returned to inspectors', nPh('returned')], ['Passed', fin('passed')], ['Failed', fin('failed')], ['Monitoring, visit due', visitDue], ['SLA targets missed', allBreaches().length]];
     $('hlth_dashTitle').textContent = sc === 'mine' ? 'My dashboard' : isDirector() ? 'Department overview' : sc === 'team' ? 'My team’s dashboard' : 'Dashboard';
     grid.innerHTML = cards.map(([label, val]) => `
       <div class="stat-card">
@@ -65256,7 +65262,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     // Needs my action
     const act = open.map(a => ({ a, label: dashAction(a) })).filter(x => x.label);
     act.sort((x, y) => String(x.a.date || '9999').localeCompare(String(y.a.date || '9999')));
-    $('hlth_dashActionPanel').classList.toggle('hidden', isDirector());
+    $('hlth_dashActionPanel').classList.remove('hidden');
     $('hlth_dashListTitle').textContent = 'Needs my action';
     $('hlth_dashBody').innerHTML = act.length ? act.slice(0, 12).map(x => dashRow(x.a, x.label)).join('')
       : `<tr><td colspan="7"><div class="empty-state" style="padding:20px 0;">Nothing needs your action right now.</div></td></tr>`;
@@ -65318,9 +65324,9 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     rec.history = (rec.history || []).concat([{ at: new Date().toISOString(), by: hlthCurrentUser.name, role: hlthCurrentUser.role, action, detail }]).slice(-60);
   }
 
-  // ---------------- The chain: Supervisor -> Inspector -> recommendation -> Supervisor -> Deputy Chief -> Chief Officer ----------------
-  const STAGE_ROLE = { supervisor: 'Supervisor', deputy: 'Deputy Chief', chief: 'Chief Officer' };
-  const STAGE_NEXT = { supervisor: 'deputy', deputy: 'chief' };
+  // ---------------- The chain: Supervisor -> Inspector -> recommendation -> Supervisor -> Deputy Chief -> Chief Officer -> Medical Officer ----------------
+  const STAGE_ROLE = { supervisor: 'Supervisor', deputy: 'Deputy Chief', chief: 'Chief Officer', moh: 'Medical Officer of Health' };
+  const STAGE_NEXT = { supervisor: 'deputy', deputy: 'chief', chief: 'moh' };
   function supervisors(){ return hlthUsers.filter(u => String(u.agencyId) === String(hlthCurrentBranch.id) && u.role === ROLE_SUPERVISOR && u.status === 'Active'); }
   function teamOf(supId){ return inspectors().filter(u => String(u.supervisorId || '') === String(supId)); }
   function openCasesOf(supId){
@@ -65505,7 +65511,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   }
   window.hlth_withdrawRecommendation = withdrawRecommendation;
 
-  // ---- 4. Approve or reject at each step; the Chief Officer's approval is final ----
+  // ---- 4. Approve or reject at each step; the Medical Officer of Health's approval is final ----
   let hlthReviewCtx = null;
   function openReview(mode){
     const a = hlthApps.find(x => x.appNumber === hlthActiveAppNumber); if(!a) return;
@@ -65514,12 +65520,12 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     hlthReviewCtx = { mode, appNumber: a.appNumber, stage: st };
     const r = i.recommendation; const nextRole = STAGE_NEXT[st] ? STAGE_ROLE[STAGE_NEXT[st]] : '';
     if(mode === 'approve'){
-      $('hlth_reviewTitle').textContent = st === 'chief' ? 'Give the final approval' : 'Approve recommendation';
-      $('hlth_reviewSub').textContent = st === 'chief'
+      $('hlth_reviewTitle').textContent = st === 'moh' ? 'Give the last approval' : 'Approve recommendation';
+      $('hlth_reviewSub').textContent = st === 'moh'
         ? `Approving records ${a.appNumber} as ${r.result.toLowerCase()} and sends that answer to ${jurisdictionMuni() ? jurisdictionMuni().name : 'the Municipal Corporation'}.`
         : `${a.appNumber}: the inspector recommends ${r.result.toLowerCase()}. Approving sends it to the ${nextRole} for the next approval.`;
       $('hlth_reviewNoteLabel').textContent = 'Notes (optional)';
-      $('hlth_reviewBtn').textContent = st === 'chief' ? 'Approve and send to Municipal' : 'Approve and send to ' + nextRole;
+      $('hlth_reviewBtn').textContent = st === 'moh' ? 'Approve and send to Municipal' : 'Approve and send to ' + nextRole;
       $('hlth_reviewBtn').className = 'btn btn-primary';
     } else {
       $('hlth_reviewTitle').textContent = 'Reject recommendation';
@@ -65561,13 +65567,13 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
         if(inspEmail) hlthNotify(null, 'health-review', `${STAGE_ROLE[stage]} ${me.name} rejected your recommendation for ${a.appNumber}: ${note.replace(/[.\s]+$/, '')}. Please resubmit.`, a.appNumber, inspEmail);
         if(stage !== 'supervisor' && supEmail) hlthNotify(null, 'health-review', `${STAGE_ROLE[stage]} ${me.name} rejected the recommendation for ${a.appNumber} and returned it to ${prev.assignedToName || 'the inspector'}: ${note.replace(/[.\s]+$/, '')}.`, a.appNumber, supEmail);
         toastMsg = 'Rejected. The case went back to the inspector.';
-      } else if(stage !== 'chief'){
+      } else if(stage !== 'moh'){
         r.stage = STAGE_NEXT[stage]; rec.recommendation = r;
         pushHistory(rec, 'approved', `${STAGE_ROLE[stage]} approved the recommendation (${r.result})${note ? ': ' + note : ''}. Sent to the ${STAGE_ROLE[r.stage]}.`);
         await writeInspection(rec);
         await audited('recommendation.approved', `${a.appNumber} recommendation approved by the ${STAGE_ROLE[stage]}; now with the ${STAGE_ROLE[r.stage]}.`, a);
         hlthNotify('recommendations.' + r.stage, 'health-review', `${a.appNumber} (${r.result.toLowerCase()}) was approved by the ${STAGE_ROLE[stage]} and is waiting for your approval.`, a.appNumber);
-        if(stage === 'deputy' && supEmail) hlthNotify(null, 'health-review', `${a.appNumber} was approved by the Deputy Chief and is now with the Chief Officer.`, a.appNumber, supEmail);
+        if((stage === 'deputy' || stage === 'chief') && supEmail) hlthNotify(null, 'health-review', `${a.appNumber} was approved by the ${STAGE_ROLE[stage]} and is now with the ${STAGE_ROLE[r.stage]}.`, a.appNumber, supEmail);
         toastMsg = 'Approved and sent to the ' + STAGE_ROLE[r.stage] + '.';
       } else {
         rec.status = r.result; rec.result = r.result;
@@ -65576,7 +65582,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
         rec.recordedAt = now; rec.recordedById = r.submittedById; rec.recordedByName = r.submittedByName;
         rec.approvedAt = now; rec.approvedById = me.id; rec.approvedByName = me.name;
         rec.recommendation = null; rec.returned = null;
-        pushHistory(rec, 'recorded', `Chief Officer gave the final approval: ${r.result} (${r.date})${note ? ' — ' + note : ''}. Result sent to the Municipal Corporation.`);
+        pushHistory(rec, 'recorded', `Medical Officer of Health gave the last approval: ${r.result} (${r.date})${note ? ' — ' + note : ''}. Result sent to the Municipal Corporation.`);
         await writeInspection(rec);
         await audited('inspection.recorded', `${a.appNumber} inspection ${r.result.toLowerCase()} (${r.date}); final approval by ${me.name}.`, a);
         if(window.atdNotify) window.atdNotify(a.muniId, 'review', 'general', `Health inspection ${r.result.toLowerCase()} for application ${a.appNumber}.`, a.appNumber);
@@ -65700,10 +65706,11 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     PERM_GROUPS.forEach(g => {
       h += `<tr class="pg"><td colspan="6">${esc(g.group)}</td></tr>`;
       g.items.forEach(it => {
-        const cell = r => `<td class="pc"><input type="checkbox" id="hlth_perm_${r.replace(/ /g, '')}_${it.key.replace('.', '_')}" data-role="${r}" data-key="${it.key}" ${hlthPerms[r][it.key] ? 'checked' : ''} ${editable ? '' : 'disabled'} aria-label="${esc(it.label)} for ${r}"></td>`;
+        const mohOnly = it.key === 'recommendations.moh';
+        const cell = r => mohOnly ? `<td class="pc"><input type="checkbox" disabled title="Reserved for the Medical Officer of Health" aria-label="${esc(it.label)} for ${r} (not available)"></td>` : `<td class="pc"><input type="checkbox" id="hlth_perm_${r.replace(/ /g, '')}_${it.key.replace('.', '_')}" data-role="${r}" data-key="${it.key}" ${hlthPerms[r][it.key] ? 'checked' : ''} ${editable ? '' : 'disabled'} aria-label="${esc(it.label)} for ${r}"></td>`;
         const out = MOH_OUT.indexOf(it.key) !== -1;
         h += `<tr><td class="pl"><strong>${esc(it.label)}</strong><span>${esc(it.desc)}</span></td>
-          <td class="pc"><input type="checkbox" ${out ? '' : 'checked'} disabled title="${out ? 'The Medical Officer of Health oversees the chain and is not part of the inspection or approval line' : 'The Medical Officer of Health always has this permission'}" aria-label="${esc(it.label)} for Medical Officer of Health"></td>${cell('Chief Officer')}${cell('Deputy Chief')}${cell('Supervisor')}${cell('Inspector')}</tr>`;
+          <td class="pc"><input type="checkbox" ${out ? '' : 'checked'} disabled title="${out ? 'The Medical Officer of Health is not in this step of the chain' : 'The Medical Officer of Health always has this permission'}" aria-label="${esc(it.label)} for Medical Officer of Health"></td>${cell('Chief Officer')}${cell('Deputy Chief')}${cell('Supervisor')}${cell('Inspector')}</tr>`;
       });
     });
     body.innerHTML = h;
@@ -66666,7 +66673,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   }
 
   // ---------------- Official Use cards ----------------
-  const CHAIN_POS = { 'unrouted': 0, 'with-supervisor': 1, 'inspection': 2, 'returned': 2, 'review-supervisor': 3, 'review-deputy': 4, 'review-chief': 5, 'final': 7 };
+  const CHAIN_POS = { 'unrouted': 0, 'with-supervisor': 1, 'inspection': 2, 'returned': 2, 'review-supervisor': 3, 'review-deputy': 4, 'review-chief': 5, 'review-moh': 6, 'final': 8 };
   function chainStepsHtml(a){
     const i = hlthInspections[a.appNumber]; const ph = phaseOf(a); const pos = CHAIN_POS[ph];
     const steps = [
@@ -66675,7 +66682,8 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       ['Recommendation', i && i.recommendation ? i.recommendation.submittedByName : 'Inspector submits'],
       ['Supervisor review', i && i.supervisorName ? i.supervisorName : 'Approves or rejects'],
       ['Deputy Chief', 'Approves or rejects'],
-      ['Chief Officer', 'Final approval'],
+      ['Chief Officer', 'Approves or rejects'],
+      ['Medical Officer of Health', 'Last approval'],
       ['Municipal Corporation', ph === 'final' ? 'Result sent' : 'Receives the result']
     ];
     return '<ol class="hlth-chain" aria-label="Where this case is in the approval chain">' + steps.map((st, ix) => {
@@ -66733,7 +66741,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     if(open && ph === 'review-supervisor' && rec && canRecordOn(i) && String(rec.submittedById) === String(hlthCurrentUser.id)) actionBtns.push(`<button class="btn" onclick="hlth_withdrawRecommendation()">Withdraw recommendation</button>`);
     const myStage = open ? myReviewStage(i) : null;
     if(myStage){
-      actionBtns.push(`<button class="btn btn-primary" onclick="hlth_openReview('approve')">${myStage === 'chief' ? 'Approve and send to Municipal' : 'Approve'}</button>`);
+      actionBtns.push(`<button class="btn btn-primary" onclick="hlth_openReview('approve')">${myStage === 'moh' ? 'Approve and send to Municipal' : 'Approve'}</button>`);
       actionBtns.push(`<button class="btn btn-danger" onclick="hlth_openReview('reject')">Reject with notes</button>`);
     }
     if(open && ph === 'final' && canRecallFinal()) actionBtns.push(`<button class="btn" onclick="hlth_recallInspection()">Recall result</button>`);
@@ -66760,7 +66768,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
         ${detailRow('Result', i.status === 'Passed' ? '<span class="badge badge-green">Passed</span>' : '<span class="badge badge-red">Failed</span>')}
         ${detailRow('Date of inspection', esc(i.inspectionDate))}
         ${detailRow('Inspected by', esc(i.recordedByName || ''))}
-        ${i.approvedByName ? detailRow('Approved by', `${esc(i.approvedByName)} <span class="cell-sub" style="display:inline;">Chief Officer, ${esc(String(i.approvedAt || '').slice(0,10))}</span>`) : ''}
+        ${i.approvedByName ? detailRow('Approved by', `${esc(i.approvedByName)} <span class="cell-sub" style="display:inline;">Medical Officer of Health, ${esc(String(i.approvedAt || '').slice(0,10))}</span>`) : ''}
         ${detailRow('Note', esc(i.note || ''))}
         ${detailRow('Inspection form', i.formName ? `${esc(i.formName)} <button class="btn btn-sm" onclick="hlth_viewForm('${esc(a.appNumber)}')">View</button>` : 'None on file')}
       </div>` : '';
