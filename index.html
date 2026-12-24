@@ -16996,12 +16996,12 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
               <button class="btn btn-primary" id="hlth_permSaveBtn" onclick="hlth_savePerms()">Save permissions</button>
             </div>
           </div>
-          <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 6px;">Choose what each role can do in your department. The Medical Officer of Health oversees the department and gives the last approval after the Chief Officer, but is not in the Supervisor or Inspector steps. Changes reach people the next time they open a page or sign in.</p>
+          <p style="font-size:13.5px; color:var(--text-muted); margin:-8px 0 6px;">Choose what each role can do in your department. The Medical Officer of Health oversees the department and gives the last approval after the Chief Officer, but is not in the Supervisor or Inspector steps. A Chief Medical Officer of Health has the same rights as the Medical Officer of Health but does not own the account. The Annual Applications Inspector works like an Inspector but is only given Annual licence applications. Changes reach people the next time they open a page or sign in.</p>
           <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 14px;" id="hlth_permMeta"></p>
           <div class="status-banner bad hidden" id="hlth_permError" style="margin-bottom:12px;"><span></span></div>
           <div style="overflow-x:auto;">
             <table class="hlth-perm-table">
-              <thead><tr><th>Permission</th><th class="pc">Medical Officer of Health</th><th class="pc">Chief Officer</th><th class="pc">Deputy Chief</th><th class="pc">Supervisor</th><th class="pc">Inspector</th></tr></thead>
+              <thead><tr><th>Permission</th><th class="pc">Medical Officer of Health</th><th class="pc">Chief Officer</th><th class="pc">Deputy Chief</th><th class="pc">Supervisor</th><th class="pc">Inspector</th><th class="pc">Annual Applications Inspector</th></tr></thead>
               <tbody id="hlth_permBody"></tbody>
             </table>
           </div>
@@ -18601,6 +18601,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
         <button type="submit" class="btn btn-primary btn-block" id="jfbdLoginBtn">Login</button>
         </form>
+
+        <div class="login-demo-hint" style="cursor:pointer; text-decoration:underline;" role="button" tabindex="0" onclick="atdOpenForgotPassword('jfbd_loginEmail')" onkeydown="if(event.key==='Enter'){atdOpenForgotPassword('jfbd_loginEmail');}">Forgot your password?</div>
 
         <div class="login-demo-hint" id="jfbd_signupHint" style="cursor:pointer; text-decoration:underline;" onclick="jfbd_attemptSignup()">First time signing in? Create your password with this email (your Chief must have added your account first).</div>
       </div>
@@ -49744,7 +49746,7 @@ function muni_buildApplicationTimeline(a){
   // ---- Health Department inspection and monitoring, if any ----
   const hInfo = (window.muniHealthInfo || {})[a.appNumber];
   if(hInfo) (hInfo.history || []).filter(h => ['assigned', 'unassigned', 'recorded', 'recalled', 'monitoring'].indexOf(h.action) !== -1).forEach(h =>
-    add(h.at, 'Health Department' + (h.role ? ' (' + muni_escapeHtml(h.role === 'Director' ? 'Medical Officer of Health' : h.role) + ')' : ''), `${muni_escapeHtml(h.detail || h.action || '')}${h.by ? ' \u2014 ' + muni_escapeHtml(h.by) : ''}`));
+    add(h.at, 'Health Department' + (h.role ? ' (' + muni_escapeHtml(h.role === 'Director' ? 'Medical Officer of Health' : h.role === 'Chief Medical Officer' ? 'Chief Medical Officer of Health' : h.role === 'Annual Inspector' ? 'Annual Applications Inspector' : h.role) + ')' : ''), `${muni_escapeHtml(h.detail || h.action || '')}${h.by ? ' \u2014 ' + muni_escapeHtml(h.by) : ''}`));
 
   entries.sort((x, y) => new Date(x.iso) - new Date(y.iso));
   return entries;
@@ -64342,10 +64344,14 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   const HLTH_DOC = 'Ministry of Health Approval';
   const HLTH_DOC_LEGACY = 'Health Certification';
   const ROLE_DIRECTOR = 'Director', ROLE_CHIEF = 'Chief Officer', ROLE_DEPUTY = 'Deputy Chief', ROLE_SUPERVISOR = 'Supervisor', ROLE_INSPECTOR = 'Inspector';
+  // Two further roles. The Chief Medical Officer of Health has everything the Medical Officer of Health has (including the last approval) but is NOT the account owner, so several can exist and only the owner is protected.
+  // The Annual Applications Inspector is an inspector who only takes Annual licence applications.
+  const ROLE_CMO = 'Chief Medical Officer', ROLE_ANNUAL = 'Annual Inspector';
   // The account owner is stored as 'Director' (so existing accounts and server rules keep working) and shown as the Medical Officer of Health.
-  const ROLE_LABEL = { Director: 'Medical Officer of Health' };
+  const ROLE_LABEL = { Director: 'Medical Officer of Health', 'Chief Medical Officer': 'Chief Medical Officer of Health', 'Annual Inspector': 'Annual Applications Inspector' };
+  const isInspRole = r => r === ROLE_INSPECTOR || r === ROLE_ANNUAL;
   const roleLabel = r => ROLE_LABEL[r] || r || '';
-  const STAFF_ROLES = [ROLE_CHIEF, ROLE_DEPUTY, ROLE_SUPERVISOR, ROLE_INSPECTOR];
+  const STAFF_ROLES = [ROLE_CHIEF, ROLE_DEPUTY, ROLE_SUPERVISOR, ROLE_INSPECTOR, ROLE_ANNUAL];
   const HLTH_DEMO_PASSWORD = 'Password@123';
   const MAX_FORM_BYTES = 8 * 1024 * 1024;
 
@@ -64376,9 +64382,16 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   }
 
   // ---------------- Role helpers ----------------
-  const isDirector = () => !!hlthCurrentUser && hlthCurrentUser.role === ROLE_DIRECTOR;
+  // isDirector() means 'has the Medical Officer of Health's powers': the account owner or a Chief Medical Officer of Health. isOwner() is the owner alone.
+  const isDirector = () => !!hlthCurrentUser && (hlthCurrentUser.role === ROLE_DIRECTOR || hlthCurrentUser.role === ROLE_CMO);
+  const isOwner = () => !!hlthCurrentUser && hlthCurrentUser.role === ROLE_DIRECTOR;
+  // May the signed-in person change this account? Nobody changes the owner; only an owner-level user changes a Chief Medical Officer.
+  const canTouchUser = u => !!u && u.role !== ROLE_DIRECTOR && (!hlthCurrentUser || String(u.id) !== String(hlthCurrentUser.id)) && (u.role !== ROLE_CMO || isDirector());
   const isSupervisor = () => !!hlthCurrentUser && hlthCurrentUser.role === ROLE_SUPERVISOR;
-  const isInspector = () => !!hlthCurrentUser && hlthCurrentUser.role === ROLE_INSPECTOR;
+  const isInspector = () => !!hlthCurrentUser && isInspRole(hlthCurrentUser.role);
+  const isAnnualInspector = () => !!hlthCurrentUser && hlthCurrentUser.role === ROLE_ANNUAL;
+  // An Annual Applications Inspector can only be given Annual licence applications.
+  const inspectorFits = (u, a) => !!u && (u.role !== ROLE_ANNUAL || !!(a && a.isAnnual));
   const isChief = () => !!hlthCurrentUser && hlthCurrentUser.role === ROLE_CHIEF;
   const isDeputy = () => !!hlthCurrentUser && hlthCurrentUser.role === ROLE_DEPUTY;
   // ---- Permissions: the Medical Officer of Health decides what each role may do ----
@@ -64419,7 +64432,8 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     'Chief Officer': ['users.manage','applications.viewAll','applications.assignSupervisor','recommendations.chief','monitoring.toggle','monitoring.requestPayment','monitoring.verifyPayment','flags.direct','flags.decide','watchlist.view','sla.view','reports.view','reports.export','archive.manage','settings.manage'],
     'Deputy Chief': ['users.manage','applications.viewAll','applications.assignSupervisor','recommendations.deputy','monitoring.toggle','monitoring.requestPayment','monitoring.verifyPayment','flags.direct','flags.decide','watchlist.view','sla.view','reports.view','reports.export'],
     Supervisor: ['inspections.assign','inspections.recordAny','recommendations.supervisor','monitoring.toggle','monitoring.visit','monitoring.requestPayment','monitoring.verifyPayment','flags.request','flags.direct','flags.decide','watchlist.view','sla.view','reports.view','reports.export'],
-    Inspector: ['inspections.record','monitoring.visit','flags.request']
+    Inspector: ['inspections.record','monitoring.visit','flags.request'],
+    'Annual Inspector': ['inspections.record','monitoring.visit','flags.request']
   };
   // The Medical Officer of Health owns the department and gives the last approval (recommendations.moh), but is not in the Supervisor, Inspector, Deputy or Chief steps.
   const MOH_OUT = ['inspections.record','recommendations.supervisor','recommendations.deputy','recommendations.chief'];
@@ -65096,7 +65110,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const sc = scope();
     if(sc === 'all') return hlthApps;
     if(sc === 'team') return hlthApps.filter(a => isMyCase(hlthInspections[a.appNumber]));
-    return hlthApps.filter(a => { const i = hlthInspections[a.appNumber]; return i && String(i.assignedToId) === String(hlthCurrentUser.id); });
+    return hlthApps.filter(a => { const i = hlthInspections[a.appNumber]; return i && String(i.assignedToId) === String(hlthCurrentUser.id) && inspectorFits(hlthCurrentUser, a); });
   }
   function dateLabel(a){
     if(!a.date) return '—';
@@ -65203,7 +65217,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   function workloadHtml(list){
     const staff = myStaff(); const all = scope() === 'all';
     const sups = staff.filter(u => u.role === ROLE_SUPERVISOR && u.status === 'Active' && (all || String(u.id) === String(hlthCurrentUser.id)));
-    const insps = staff.filter(u => u.role === ROLE_INSPECTOR && u.status === 'Active' && (all || String(u.supervisorId || '') === String(hlthCurrentUser.id)));
+    const insps = staff.filter(u => isInspRole(u.role) && u.status === 'Active' && (all || String(u.supervisorId || '') === String(hlthCurrentUser.id)));
     const recs = list.map(a => ({ a, i: hlthInspections[a.appNumber] })).filter(x => x.i);
     const n = (fn) => recs.filter(x => !x.a.closed && fn(x.i)).length;
     const fin = (fn, st) => recs.filter(x => fn(x.i) && x.i.status === st && phaseOfRec(x.i) === 'final').length;
@@ -65211,7 +65225,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     if(all){
       h += `<div class="panel-head"><h2>Supervisors</h2></div><div style="overflow-x:auto; margin-bottom:18px;"><table><thead><tr><th>Supervisor</th><th>Inspectors</th><th>Needs an inspector</th><th>With inspectors</th><th>Under review</th><th>Passed</th><th>Failed</th></tr></thead><tbody>
       ${sups.length ? sups.map(u => { const mineRec = i => String(i.supervisorId || '') === String(u.id);
-        return `<tr><td><strong>${esc(u.name)}</strong></td><td>${staff.filter(x => x.role === ROLE_INSPECTOR && String(x.supervisorId || '') === String(u.id)).length}</td><td>${n(i => mineRec(i) && phaseOfRec(i) === 'with-supervisor')}</td><td>${n(i => mineRec(i) && (phaseOfRec(i) === 'inspection' || phaseOfRec(i) === 'returned'))}</td><td>${n(i => mineRec(i) && phaseOfRec(i).indexOf('review-') === 0)}</td><td>${fin(mineRec, 'Passed')}</td><td>${fin(mineRec, 'Failed')}</td></tr>`; }).join('')
+        return `<tr><td><strong>${esc(u.name)}</strong></td><td>${staff.filter(x => isInspRole(x.role) && String(x.supervisorId || '') === String(u.id)).length}</td><td>${n(i => mineRec(i) && phaseOfRec(i) === 'with-supervisor')}</td><td>${n(i => mineRec(i) && (phaseOfRec(i) === 'inspection' || phaseOfRec(i) === 'returned'))}</td><td>${n(i => mineRec(i) && phaseOfRec(i).indexOf('review-') === 0)}</td><td>${fin(mineRec, 'Passed')}</td><td>${fin(mineRec, 'Failed')}</td></tr>`; }).join('')
         : '<tr><td colspan="7"><div class="empty-state" style="padding:16px 0;">No Supervisor has been added yet.</div></td></tr>'}</tbody></table></div>`;
     }
     h += `<div class="panel-head"><h2>${all ? 'Inspectors' : 'My inspectors'}</h2></div><div style="overflow-x:auto;"><table><thead><tr><th>Inspector</th>${all ? '<th>Reports to</th>' : ''}<th>With the inspector</th><th>Returned</th><th>In review</th><th>Passed</th><th>Failed</th></tr></thead><tbody>
@@ -65228,7 +65242,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     if(none(ROLE_CHIEF)) out.push('There is no active Chief Officer. Recommendations will wait at the Chief Officer step until one is added.');
     if(none(ROLE_DEPUTY)) out.push('There is no active Deputy Chief. Recommendations will wait at the Deputy Chief step until one is added.');
     if(none(ROLE_SUPERVISOR)) out.push('There is no active Supervisor, so applications cannot be assigned yet.');
-    const loose = staff.filter(u => u.role === ROLE_INSPECTOR && !staff.some(x => x.role === ROLE_SUPERVISOR && String(x.id) === String(u.supervisorId || '')));
+    const loose = staff.filter(u => isInspRole(u.role) && !staff.some(x => x.role === ROLE_SUPERVISOR && String(x.id) === String(u.supervisorId || '')));
     if(loose.length) out.push(`${loose.length} inspector${loose.length === 1 ? ' is' : 's are'} not linked to a Supervisor (${loose.slice(0, 4).map(u => esc(u.name)).join(', ')}${loose.length > 4 ? '…' : ''}). Link ${loose.length === 1 ? 'them' : 'each one'} from Users &amp; Roles so a Supervisor can assign them cases.`);
     return out.map(m => `<div class="status-banner warn" style="margin-bottom:10px;"><span>${m}</span></div>`).join('');
   }
@@ -65287,7 +65301,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   window.hlth_renderDashboard = renderDashboard;
 
   // ---------------- Application detail ----------------
-  function inspectors(){ return hlthUsers.filter(u => String(u.agencyId) === String(hlthCurrentBranch.id) && u.role === ROLE_INSPECTOR && u.status === 'Active'); }
+  function inspectors(){ return hlthUsers.filter(u => String(u.agencyId) === String(hlthCurrentBranch.id) && isInspRole(u.role) && u.status === 'Active'); }
 
   function detailRow(label, val){ return `<div class="detail-row"><span class="detail-label">${esc(label)}</span><span class="detail-value">${val || '—'}</span></div>`; }
 
@@ -65390,8 +65404,9 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const a = hlthApps.find(x => x.appNumber === hlthActiveAppNumber); if(!a) return;
     const sel = $('hlth_assignSelect'); const uid = sel && sel.value;
     if(!uid){ toast('Choose an inspector first.'); return; }
-    const insp = hlthUsers.find(u => String(u.id) === String(uid) && u.role === ROLE_INSPECTOR && String(u.agencyId) === String(hlthCurrentBranch.id));
+    const insp = hlthUsers.find(u => String(u.id) === String(uid) && isInspRole(u.role) && String(u.agencyId) === String(hlthCurrentBranch.id));
     if(!insp){ toast('That inspector could not be found.'); return; }
+    if(!inspectorFits(insp, a)){ toast(insp.name + ' is an Annual Applications Inspector and can only take Annual licence applications.'); return; }
     const prev = hlthInspections[a.appNumber];
     if(a.closed){ toast('This application is ' + a.status.toLowerCase() + '. No further inspection is needed.'); return; }
     if(!prev || (!prev.supervisorId && !prev.assignedToId)){ toast('This application has to be assigned to a Supervisor first.'); return; }
@@ -65582,7 +65597,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
         rec.recordedAt = now; rec.recordedById = r.submittedById; rec.recordedByName = r.submittedByName;
         rec.approvedAt = now; rec.approvedById = me.id; rec.approvedByName = me.name;
         rec.recommendation = null; rec.returned = null;
-        pushHistory(rec, 'recorded', `Medical Officer of Health gave the last approval: ${r.result} (${r.date})${note ? ' — ' + note : ''}. Result sent to the Municipal Corporation.`);
+        pushHistory(rec, 'recorded', `${me && me.role === ROLE_CMO ? 'Chief Medical Officer of Health ' + me.name : 'Medical Officer of Health'} gave the last approval: ${r.result} (${r.date})${note ? ' — ' + note : ''}. Result sent to the Municipal Corporation.`);
         await writeInspection(rec);
         await audited('inspection.recorded', `${a.appNumber} inspection ${r.result.toLowerCase()} (${r.date}); final approval by ${me.name}.`, a);
         if(window.atdNotify) window.atdNotify(a.muniId, 'review', 'general', `Health inspection ${r.result.toLowerCase()} for application ${a.appNumber}.`, a.appNumber);
@@ -65654,7 +65669,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   function assignedCount(u){ return Object.values(hlthInspections).filter(i => String(i.assignedToId) === String(u.id) && i.status === 'Assigned').length; }
 
   function permCount(role){
-    if(role === ROLE_DIRECTOR) return PERM_KEYS.length - MOH_OUT.length;
+    if(role === ROLE_DIRECTOR || role === ROLE_CMO) return PERM_KEYS.length - MOH_OUT.length;
     const m = (hlthPerms && hlthPerms[role]) || {}; return PERM_KEYS.filter(k => m[k]).length;
   }
   async function renderUsers(){
@@ -65667,13 +65682,13 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     renderPermMatrix();
     const staff = myStaff();
     const nameOf = id => { const u = staff.find(x => String(x.id) === String(id)); return u ? u.name : ''; };
-    const rank = { Director: 0, 'Chief Officer': 1, 'Deputy Chief': 2, Supervisor: 3, Inspector: 4 };
-    const rows = staff.slice().sort((x, y) => (rank[x.role] - rank[y.role]) || (x.role === ROLE_INSPECTOR ? nameOf(x.supervisorId).localeCompare(nameOf(y.supervisorId)) : 0) || String(x.name).localeCompare(String(y.name)));
+    const rank = { Director: 0, 'Chief Medical Officer': 1, 'Chief Officer': 2, 'Deputy Chief': 3, Supervisor: 4, Inspector: 5, 'Annual Inspector': 6 };
+    const rows = staff.slice().sort((x, y) => (rank[x.role] - rank[y.role]) || (isInspRole(x.role) ? nameOf(x.supervisorId).localeCompare(nameOf(y.supervisorId)) : 0) || String(x.name).localeCompare(String(y.name)));
     body.innerHTML = rows.map(u => {
-      const team = u.role === ROLE_INSPECTOR
+      const team = isInspRole(u.role)
         ? (nameOf(u.supervisorId) ? `Reports to ${esc(nameOf(u.supervisorId))}` : '<span class="badge badge-amber">Not linked to a Supervisor</span>')
-        : u.role === ROLE_SUPERVISOR ? `${staff.filter(x => x.role === ROLE_INSPECTOR && String(x.supervisorId || '') === String(u.id)).length} inspector(s)` : '—';
-      const work = u.role === ROLE_INSPECTOR ? assignedCount(u) + ' open' : u.role === ROLE_SUPERVISOR ? openCasesOf(u.id) + ' open case(s)' : '—';
+        : u.role === ROLE_SUPERVISOR ? `${staff.filter(x => isInspRole(x.role) && String(x.supervisorId || '') === String(u.id)).length} inspector(s)` : '—';
+      const work = isInspRole(u.role) ? assignedCount(u) + ' open' : u.role === ROLE_SUPERVISOR ? openCasesOf(u.id) + ' open case(s)' : '—';
       return `<tr>
       <td>${esc(u.name)}${u.status !== 'Active' ? ' <span class="badge badge-gray">Suspended</span>' : ''}</td>
       <td>${esc(roleLabel(u.role))}<div class="cell-sub">${permCount(u.role)} of ${PERM_KEYS.length} permissions</div></td>
@@ -65681,9 +65696,9 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       <td>${esc(u.email)}</td>
       <td>${work}</td>
       <td class="row-actions">
-        ${u.role !== ROLE_DIRECTOR && String(u.id) !== String(hlthCurrentUser.id) ? `<button class="btn btn-sm" onclick="hlth_openUserModal(${u.id})">Edit</button>
+        ${canTouchUser(u) ? `<button class="btn btn-sm" onclick="hlth_openUserModal(${u.id})">Edit</button>
         <button class="btn btn-sm" onclick="hlth_toggleUserStatus(${u.id})">${u.status === 'Active' ? 'Suspend' : 'Reactivate'}</button>
-        <button class="btn btn-sm btn-danger" onclick="hlth_deleteUser(${u.id})">Delete</button>` : u.role !== ROLE_DIRECTOR ? '<span style="color:var(--text-muted); font-size:12.5px;">You</span>' : '<span style="color:var(--text-muted); font-size:12.5px;">Account owner</span>'}
+        <button class="btn btn-sm btn-danger" onclick="hlth_deleteUser(${u.id})">Delete</button>` : u.role !== ROLE_DIRECTOR && String(u.id) === String(hlthCurrentUser.id) ? '<span style="color:var(--text-muted); font-size:12.5px;">You</span>' : u.role === ROLE_CMO ? '<span style="color:var(--text-muted); font-size:12.5px;">Managed by the Medical Officer of Health</span>' : '<span style="color:var(--text-muted); font-size:12.5px;">Account owner</span>'}
       </td></tr>`; }).join('');
   }
 
@@ -65704,13 +65719,13 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const editable = isDirector();
     let h = '';
     PERM_GROUPS.forEach(g => {
-      h += `<tr class="pg"><td colspan="6">${esc(g.group)}</td></tr>`;
+      h += `<tr class="pg"><td colspan="7">${esc(g.group)}</td></tr>`;
       g.items.forEach(it => {
         const mohOnly = it.key === 'recommendations.moh';
         const cell = r => mohOnly ? `<td class="pc"><input type="checkbox" disabled title="Reserved for the Medical Officer of Health" aria-label="${esc(it.label)} for ${r} (not available)"></td>` : `<td class="pc"><input type="checkbox" id="hlth_perm_${r.replace(/ /g, '')}_${it.key.replace('.', '_')}" data-role="${r}" data-key="${it.key}" ${hlthPerms[r][it.key] ? 'checked' : ''} ${editable ? '' : 'disabled'} aria-label="${esc(it.label)} for ${r}"></td>`;
         const out = MOH_OUT.indexOf(it.key) !== -1;
         h += `<tr><td class="pl"><strong>${esc(it.label)}</strong><span>${esc(it.desc)}</span></td>
-          <td class="pc"><input type="checkbox" ${out ? '' : 'checked'} disabled title="${out ? 'The Medical Officer of Health is not in this step of the chain' : 'The Medical Officer of Health always has this permission'}" aria-label="${esc(it.label)} for Medical Officer of Health"></td>${cell('Chief Officer')}${cell('Deputy Chief')}${cell('Supervisor')}${cell('Inspector')}</tr>`;
+          <td class="pc"><input type="checkbox" ${out ? '' : 'checked'} disabled title="${out ? 'The Medical Officer of Health is not in this step of the chain' : 'The Medical Officer of Health always has this permission'}" aria-label="${esc(it.label)} for Medical Officer of Health"></td>${cell('Chief Officer')}${cell('Deputy Chief')}${cell('Supervisor')}${cell('Inspector')}${cell('Annual Inspector')}</tr>`;
       });
     });
     body.innerHTML = h;
@@ -65756,10 +65771,10 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     hlthEditingUserId = (typeof id === 'number') ? id : null;
     const u = hlthEditingUserId != null ? hlthUsers.find(x => x.id === hlthEditingUserId) : null;
     $('hlth_userModalTitle').textContent = u ? 'Edit user' : 'Add user';
-    $('hlth_userModalSub').textContent = u ? 'Change this person\'s name, email address, role or Supervisor.' : 'Create a login for a Chief Officer, Deputy Chief, Supervisor or Inspector in your department.';
+    $('hlth_userModalSub').textContent = u ? 'Change this person\'s name, email address, role or Supervisor.' : 'Create a login for a Chief Officer, Deputy Chief, Supervisor or Inspector in your department.' + (isDirector() ? ' You can also add a Chief Medical Officer of Health, who has all of the Medical Officer of Health\u2019s rights but does not own the account.' : '');
     $('hlth_userName').value = u ? u.name : '';
     $('hlth_userEmail').value = u ? u.email : '';
-    $('hlth_userRole').innerHTML = STAFF_ROLES.map(r => `<option>${esc(r)}</option>`).join('');
+    $('hlth_userRole').innerHTML = STAFF_ROLES.concat(isDirector() ? [ROLE_CMO] : []).map(r => `<option value="${esc(r)}">${esc(roleLabel(r))}</option>`).join('');
     $('hlth_userRole').value = u ? u.role : ROLE_INSPECTOR;
     userSupOptions(u ? u.supervisorId : '');
     userRoleChanged();
@@ -65772,7 +65787,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     $('hlth_userSup').value = selectedId ? String(selectedId) : '';
     $('hlth_userSupNone').classList.toggle('hidden', sups.length > 0);
   }
-  function userRoleChanged(){ $('hlth_userSupWrap').classList.toggle('hidden', $('hlth_userRole').value !== ROLE_INSPECTOR); }
+  function userRoleChanged(){ $('hlth_userSupWrap').classList.toggle('hidden', !isInspRole($('hlth_userRole').value)); }
   window.hlth_userRoleChanged = userRoleChanged;
   function closeUserModal(){ $('hlth_userModal').classList.add('hidden'); hlthEditingUserId = null; }
   window.hlth_openUserModal = openUserModal;
@@ -65786,17 +65801,18 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const role = $('hlth_userRole').value;
     if(!name || !email){ toast('Please enter a name and email.'); return; }
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ toast('Please enter a valid email address.'); return; }
-    if(STAFF_ROLES.indexOf(role) === -1){ toast('Choose a role for this person.'); return; }
+    if(STAFF_ROLES.indexOf(role) === -1 && !(role === ROLE_CMO && isDirector())){ toast('Choose a role for this person.'); return; }
     if(!canManageStaff()){ toast("You don't have permission to manage users."); return; }
     const editing = hlthEditingUserId != null ? hlthUsers.find(x => x.id === hlthEditingUserId) : null;
-    const supId = role === ROLE_INSPECTOR ? $('hlth_userSup').value : '';
-    if(role === ROLE_INSPECTOR){
+    if(editing && editing.role === ROLE_CMO && !isDirector()){ toast('Only the Medical Officer of Health or a Chief Medical Officer can change this account.'); return; }
+    const supId = isInspRole(role) ? $('hlth_userSup').value : '';
+    if(isInspRole(role)){
       const sup = hlthUsers.find(x => String(x.id) === String(supId) && x.role === ROLE_SUPERVISOR && String(x.agencyId) === String(hlthCurrentBranch.id));
       if(!sup){ toast('Choose the Supervisor this inspector reports to.'); return; }
     }
     if(editing && editing.role !== role){
-      if(editing.role === ROLE_SUPERVISOR && (hlthUsers.some(x => x.role === ROLE_INSPECTOR && String(x.supervisorId || '') === String(editing.id)) || openCasesOf(editing.id))){ toast('Move this Supervisor\u2019s inspectors and open cases to another Supervisor before changing their role.'); return; }
-      if(editing.role === ROLE_INSPECTOR && assignedCount(editing)){ toast('This inspector still has open inspections. Reassign them before changing the role.'); return; }
+      if(editing.role === ROLE_SUPERVISOR && (hlthUsers.some(x => isInspRole(x.role) && String(x.supervisorId || '') === String(editing.id)) || openCasesOf(editing.id))){ toast('Move this Supervisor\u2019s inspectors and open cases to another Supervisor before changing their role.'); return; }
+      if(isInspRole(editing.role) && assignedCount(editing)){ toast('This inspector still has open inspections. Reassign them before changing the role.'); return; }
     }
     if(hlthUsers.some(x => (!editing || x.id !== editing.id) && String(x.email || '').toLowerCase() === email)){ toast('Another user already uses that email.'); return; }
     let record, before = null;
@@ -65807,7 +65823,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
       const newId = hlthUsers.length ? Math.max.apply(null, hlthUsers.map(u => u.id)) + 1 : 1;
       record = { id: newId, agencyId: hlthCurrentBranch.id, name, email, role, status: 'Active', created: new Date().toISOString().slice(0,10) };
     }
-    if(role === ROLE_INSPECTOR) record.supervisorId = Number(supId) || supId; else delete record.supervisorId;
+    if(isInspRole(role)) record.supervisorId = Number(supId) || supId; else delete record.supervisorId;
     try{ await window.atdSaveHealthUser(record); }
     catch(e){ toast('Could not save that account right now. Please try again.'); return; }
     if(editing){
@@ -65838,7 +65854,7 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
 
   async function toggleUserStatus(id){
     if(!canManageStaff()) return;
-    const u = hlthUsers.find(x => x.id === id); if(!u || u.role === ROLE_DIRECTOR || String(u.id) === String(hlthCurrentUser.id)) return;
+    const u = hlthUsers.find(x => x.id === id); if(!canTouchUser(u)) return;
     u.status = u.status === 'Active' ? 'Suspended' : 'Active';
     await window.atdSaveHealthUser(u);
     if(window.atdLogAudit) await window.atdLogAudit({ portal: 'hlth', actor: hlthCurrentUser.email, actorRole: hlthCurrentUser.role, action: 'user.status', details: `${u.status === 'Active' ? 'Reactivated' : 'Suspended'} ${u.email}.`, muniId: jurisdictionMuniId() });
@@ -65849,8 +65865,8 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
 
   async function deleteUser(id){
     if(!canManageStaff()) return;
-    const u = hlthUsers.find(x => x.id === id); if(!u || u.role === ROLE_DIRECTOR || String(u.id) === String(hlthCurrentUser.id)) return;
-    if(u.role === ROLE_SUPERVISOR && (hlthUsers.some(x => x.role === ROLE_INSPECTOR && String(x.supervisorId || '') === String(u.id)) || openCasesOf(u.id))){ toast('Move this Supervisor\u2019s inspectors and open cases to another Supervisor before deleting the account.'); return; }
+    const u = hlthUsers.find(x => x.id === id); if(!canTouchUser(u)) return;
+    if(u.role === ROLE_SUPERVISOR && (hlthUsers.some(x => isInspRole(x.role) && String(x.supervisorId || '') === String(u.id)) || openCasesOf(u.id))){ toast('Move this Supervisor\u2019s inspectors and open cases to another Supervisor before deleting the account.'); return; }
     const open = assignedCount(u);
     const msg = `Delete ${u.name}'s login?` + (open ? ` They have ${open} open inspection(s); those will go back to their Supervisor to assign again.` : '') + ' This cannot be undone.';
     const ok = window.atdConfirm ? await window.atdConfirm(msg) : window.confirm(msg);
@@ -66720,13 +66736,13 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const pickInsp = open && !!i && (hasSup || hasInsp) && canAssignInspectorOn(i) && !inReview && !passed;
     const reInsp = hasInsp && hlthReassignApp === a.appNumber;
     const team = hasSup ? teamOf(i.supervisorId) : inspectors();
-    const inspList = team.filter(u => !(reInsp && String(i.assignedToId) === String(u.id)));
+    const inspList = team.filter(u => !(reInsp && String(i.assignedToId) === String(u.id)) && inspectorFits(u, a));
     const inspCtl = pickInsp && (!hasInsp || reInsp) ? `
       <div class="field-group" style="max-width:380px; margin-top:12px;">
         <label for="hlth_assignSelect">${reInsp ? 'Reassign to' : 'Assign to an inspector'}</label>
         <select id="hlth_assignSelect">
           <option value="">Choose an inspector</option>
-          ${inspList.map(u => `<option value="${esc(u.id)}">${esc(u.name)}${assignedCount(u) ? ' (' + assignedCount(u) + ' open)' : ''}</option>`).join('')}
+          ${inspList.map(u => `<option value="${esc(u.id)}">${esc(u.name)}${u.role === ROLE_ANNUAL ? ' \u00b7 Annual only' : ''}${assignedCount(u) ? ' (' + assignedCount(u) + ' open)' : ''}</option>`).join('')}
         </select>
         ${inspList.length ? '' : `<div class="field-hint" style="font-size:12.5px; color:var(--text-muted); margin-top:4px;">${hasSup ? 'No inspectors report to ' + esc(i.supervisorName) + ' yet. ' : 'No inspectors yet. '}${canManageStaff() ? 'Link inspectors to a Supervisor from the Users &amp; Roles page.' : 'Ask the Chief Officer, Deputy Chief or Medical Officer of Health to link one.'}</div>`}
       </div>
