@@ -3565,6 +3565,96 @@
 #shell-hlth .nav-count{margin-left:auto;font-size:11.5px;font-weight:700;min-width:20px;text-align:center;padding:1px 7px;border-radius:999px;background:var(--bg,#eef0f6);color:var(--text-muted)}
 #shell-hlth .nav-item.active .nav-count{background:#fff;color:var(--primary,#4338ca)}
 </style>
+<style id="atd-mobile-shell">
+/* ============================================================
+   Phone and small-tablet layout for the staff portals
+   (Municipal, Admin, JCF, JFB, Health) and the applicant account.
+   Everything that changes the layout sits inside the media query,
+   so screens wider than 860px are untouched.
+   ============================================================ */
+.atd-menu-btn{ display:none; }
+.atd-nav-backdrop{ display:none; }
+@media (max-width: 860px){
+  html, body{ max-width:100%; overflow-x:hidden; }
+
+  /* Dark "Log out" bar */
+  .suite-back-bar{ padding:8px 12px; gap:10px; font-size:12.5px; min-width:0; }
+  .suite-back-bar button{ padding:6px 10px; white-space:nowrap; flex-shrink:0; }
+  .suite-back-label{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1 1 auto; }
+
+  /* Sidebar becomes a slide-in drawer */
+  #muni_appShell, #admin_appShell, #jcfd_appShell, #jfbd_appShell, #hlth_appShell{ display:block; }
+  .sidebar, .acct-sidebar{
+    position:fixed; z-index:1000; top:0; left:0; bottom:0;
+    height:100vh; height:100dvh; width:min(84vw, 300px);
+    transform:translateX(-105%); transition:transform .22s ease;
+    box-shadow:none; padding-top:18px;
+    overflow:hidden;
+  }
+  body.atd-nav-open .sidebar, body.atd-nav-open .acct-sidebar{ transform:translateX(0); box-shadow:0 0 40px rgba(0,0,0,.35); }
+  body.atd-nav-open{ overflow:hidden; }
+  .atd-nav-backdrop{ position:fixed; inset:0; z-index:999; background:rgba(20,22,28,.5); }
+  body.atd-nav-open .atd-nav-backdrop{ display:block; }
+  .sidebar-scroll{ -webkit-overflow-scrolling:touch; }
+  .sidebar .nav-item, .acct-nav-item{ padding-top:12px; padding-bottom:12px; }   /* bigger touch targets */
+
+  /* Top bar */
+  .topbar{ padding:10px 12px; gap:10px; justify-content:flex-start; top:49px; }
+  .topbar h1{ font-size:17px; min-width:0; flex:1 1 auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .topbar-right{ gap:6px; flex-shrink:0; }
+  .theme-toggle, .notif-bell{ padding:8px; margin:-8px 0; flex-shrink:0; align-items:center; justify-content:center; min-width:36px; min-height:36px; }
+  .atd-menu-btn{
+    display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;
+    width:40px; height:40px; margin-left:-4px; border:1px solid var(--border); border-radius:10px;
+    background:var(--bg); color:var(--text); cursor:pointer; padding:0;
+  }
+  .atd-menu-btn svg{ width:20px; height:20px; }
+  .notif-panel{ position:fixed; top:112px; left:10px; right:10px; width:auto; max-height:calc(100dvh - 130px); }
+
+  /* Page content */
+  .main{ width:100%; }
+  .page{ padding:16px 12px 48px; }
+  .acct-shell{ display:block; }
+  .acct-main{ padding:16px 12px 48px; max-width:100%; min-width:0; }
+  .acct-main h2{ font-size:20px; margin-bottom:16px; }
+  .acct-main > .atd-menu-btn{ margin:0 0 14px; }
+  .panel-head{ flex-wrap:wrap; gap:8px; }
+  .panel-head h2{ min-width:0; }
+  .stat-grid, .stat-grid-enhanced, .stat-grid-enhanced.fin-grid-4{ grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; margin-bottom:20px; }
+  .stat-card{ padding:14px; min-width:0; }
+  .stat-card .sc-value{ font-size:26px; }
+  .panel{ padding-left:14px; padding-right:14px; }
+  .btn-row{ flex-wrap:wrap; }
+  /* rows built with inline flex (document rows, label + buttons) wrap instead of running off the screen */
+  .page [style*="display:flex"], .page [style*="display: flex"]{ flex-wrap:wrap; }
+  .page [style*="display:flex"] > *, .page [style*="display: flex"] > *{ min-width:0; }
+  .detail-grid, .dash-row-top, .dash-row-bottom, .mm-layout{ grid-template-columns:minmax(0,1fr); }
+  .detail-grid > *, .dash-row-top > *, .dash-row-bottom > *, .mm-layout > *, .panel{ min-width:0; }
+  .dr-value, .detail-value{ overflow-wrap:anywhere; }
+  .field-row{ grid-template-columns:1fr; }
+
+  /* Wide tables scroll inside themselves instead of widening the page */
+  .page table, .main table{
+    display:block; max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch;
+    /* soft edge shadows hint that the table scrolls sideways */
+    background:
+      linear-gradient(to right, var(--bg) 30%, rgba(255,255,255,0)) 0 0 / 40px 100% no-repeat local,
+      linear-gradient(to left, var(--bg) 30%, rgba(255,255,255,0)) 100% 0 / 40px 100% no-repeat local,
+      linear-gradient(to right, rgba(20,22,28,.16), rgba(20,22,28,0)) 0 0 / 14px 100% no-repeat scroll,
+      linear-gradient(to left, rgba(20,22,28,.16), rgba(20,22,28,0)) 100% 0 / 14px 100% no-repeat scroll;
+  }
+
+  /* Dialogs */
+  .modal-overlay{ padding:10px; align-items:flex-end; }
+  .modal-box, .modal-box.modal-wide{ max-width:100%; padding:20px 16px; border-radius:14px; max-height:92vh; max-height:92dvh; }
+  input, select, textarea{ font-size:16px; }   /* stops iOS zooming in on focus */
+}
+@media (max-width: 480px){
+  .stat-card .sc-value{ font-size:24px; }
+  .page{ padding:14px 10px 44px; }
+}
+</style>
+
 </head>
 <body>
 <script>
@@ -67537,5 +67627,41 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
 })();
 </script>
+<script id="atd-mobile-shell-js">
+(function(){
+  var MENU_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>';
+  var bd = null;
+  function close(){ document.body.classList.remove('atd-nav-open'); }
+  function open(){ document.body.classList.add('atd-nav-open'); }
+  function init(){
+    if(!bd){ bd = document.createElement('div'); bd.className = 'atd-nav-backdrop'; bd.addEventListener('click', close); document.body.appendChild(bd); }
+    // The applicant account dashboard has no top bar, so its menu button sits at the top of the page content.
+    document.querySelectorAll('.acct-main').forEach(function(m){
+      if(m.querySelector(':scope > .atd-menu-btn')) return;
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'atd-menu-btn'; b.setAttribute('aria-label', 'Open menu'); b.innerHTML = MENU_SVG;
+      b.addEventListener('click', function(e){ e.stopPropagation(); document.body.classList.contains('atd-nav-open') ? close() : open(); });
+      m.insertBefore(b, m.firstChild);
+    });
+    document.querySelectorAll('.app-shell .topbar').forEach(function(tb){
+      if(tb.querySelector('.atd-menu-btn')) return;
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'atd-menu-btn'; b.setAttribute('aria-label', 'Open menu'); b.innerHTML = MENU_SVG;
+      b.addEventListener('click', function(e){ e.stopPropagation(); document.body.classList.contains('atd-nav-open') ? close() : open(); });
+      tb.insertBefore(b, tb.firstChild);
+    });
+  }
+  // Choosing a page in the drawer closes it.
+  document.addEventListener('click', function(e){
+    if(!document.body.classList.contains('atd-nav-open')) return;
+    var t = e.target.closest && e.target.closest('.sidebar .nav-item, .acct-nav-item, .sidebar .nav-sub-item');
+    if(t) setTimeout(close, 60);
+  });
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape') close(); });
+  window.addEventListener('resize', function(){ if(window.innerWidth > 860) close(); });
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
+
 </body>
 </html>
