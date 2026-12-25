@@ -5207,13 +5207,17 @@
     }
     var out = Array.isArray(obj) ? obj.slice() : Object.assign({}, obj);
     var keys = Object.keys(out);
-    for (var i = 0; i < keys.length; i++) {
-      var f = keys[i];
+    // Every uploaded file in a record is downloaded at the same time rather
+    // than one after another, so a record with several documents takes as long
+    // as its slowest file instead of the sum of all of them.
+    var pending = [];
+    keys.forEach(function (f) {
       var val = out[f];
       if (val && typeof val === 'object') {
-        out[f] = await rehydrateLargeFields(val);
+        pending.push(rehydrateLargeFields(val).then(function (v) { out[f] = v; }));
       }
-    }
+    });
+    await Promise.all(pending);
     return out;
   }
 
@@ -7211,6 +7215,42 @@
     guard(window.ATDBackend);
     guard(window.ATDLocalStorageBackend);
     guard(window.storage);
+    // Short-lived read cache. Opening a dashboard asks for the same record
+    // (the municipality settings, a department's permissions) from several
+    // screens within a second or two; each one used to be its own round trip.
+    // Identical reads in flight at the same moment share one request, and a
+    // record that was found is reused for 3 seconds. Any write, delete,
+    // sign-in or sign-out empties the cache, so nothing stale survives a change
+    // made from this browser.
+    (function(){
+      var be = window.storage;
+      if(!be || be.__atdReadCache || typeof be.get !== 'function') return;
+      be.__atdReadCache = true;
+      var rawGet = be.get, inflight = {}, fresh = {}, TTL = 3000;
+      function clear(){ inflight = {}; fresh = {}; }
+      be.get = function(key, shared, opts){
+        var id = null;
+        try{ id = JSON.stringify([key, !!shared, opts || null]); }catch(e){ return rawGet.apply(be, arguments); }
+        var hit = fresh[id];
+        if(hit && Date.now() - hit.t < TTL) return Promise.resolve(Object.assign({}, hit.r));
+        if(inflight[id]) return inflight[id].then(function(r){ return r ? Object.assign({}, r) : r; });
+        var gen = inflight;
+        var p = Promise.resolve(rawGet.apply(be, arguments)).then(function(r){
+          if(gen === inflight){
+            delete inflight[id];
+            if(r && typeof r.value === 'string') fresh[id] = { t: Date.now(), r: r };
+          }
+          return r;
+        }, function(err){ if(gen === inflight) delete inflight[id]; throw err; });
+        inflight[id] = p;
+        return p.then(function(r){ return r ? Object.assign({}, r) : r; });
+      };
+      ['set', 'delete', 'signIn', 'signOut'].forEach(function(n){
+        var f = be[n];
+        if(typeof f !== 'function') return;
+        be[n] = function(){ clear(); var out = f.apply(be, arguments); try{ Promise.resolve(out).then(clear, clear); }catch(e){} return out; };
+      });
+    })();
     window.atdCleanLoadedText = cleanText;   // exposed for the local test scripts
   })();
 
@@ -8458,6 +8498,31 @@
   // shared promise so concurrent callers (multiple IIFEs all loading at
   // page-load time) await the same single seed pass instead of racing.
   var atdAgenciesSeeded = null;
+// Post-login bookkeeping (clear failed-attempt counter, session row, audit entry)
+// runs alongside opening the dashboard instead of before it. None of it gates
+// access, so it must never delay or break a login.
+window.atdAfterLogin = function(){
+  Array.prototype.slice.call(arguments).forEach(function(fn){
+    try{ Promise.resolve(fn()).catch(function(){}); }catch(e){}
+  });
+};
+// Reads many keys at once (up to 10 in flight) instead of one after another.
+// Returns the raw get() results in the same order as keys (null when missing).
+window.atdGetMany = async function(keys, shared){
+  keys = keys || [];
+  const out = new Array(keys.length).fill(null);
+  let next = 0;
+  const worker = async () => {
+    while(true){
+      const i = next++;
+      if(i >= keys.length) return;
+      try{ out[i] = (await window.storage.get(keys[i], shared)) || null; }catch(e){ out[i] = null; }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(16, keys.length) }, worker));
+  return out;
+};
+
   function atdSeedAgenciesOnce(){
     if(atdAgenciesSeeded) return atdAgenciesSeeded;
     atdAgenciesSeeded = (async function(){
@@ -8558,8 +8623,7 @@
     }catch(e){ /* fall back to the direct read */ }
     try{
       const list = await window.storage.list('agency:');
-      for(const k of list.keys){
-        const rec = await window.storage.get(k);
+      for(const rec of await window.atdGetMany(list.keys)){
         if(rec && rec.value){ try{ const r = JSON.parse(rec.value); if(r && r.id != null) byId[r.id] = r; }catch(e){} }
       }
     }catch(e){ /* the directory result (if any) still stands */ }
@@ -8643,8 +8707,7 @@
     await atdSeedMuniUsersOnce();
     const list = await window.storage.list('muniUser:');
     const out = [];
-    for(const k of list.keys){
-      const rec = await window.storage.get(k);
+    for(const rec of await window.atdGetMany(list.keys)){
       if(rec && rec.value){ try{ out.push(JSON.parse(rec.value)); }catch(e){} }
     }
     out.sort((a,b) => a.id - b.id);
@@ -8713,8 +8776,7 @@
     await atdSeedJcfdUsersOnce();
     const list = await window.storage.list('jcfdUser:');
     const out = [];
-    for(const k of list.keys){
-      const rec = await window.storage.get(k);
+    for(const rec of await window.atdGetMany(list.keys)){
       if(rec && rec.value){ try{ out.push(JSON.parse(rec.value)); }catch(e){} }
     }
     out.sort((a,b) => a.id - b.id);
@@ -8931,8 +8993,7 @@
     await atdSeedJfbdUsersOnce();
     const list = await window.storage.list('jfbdUser:');
     const out = [];
-    for(const k of list.keys){
-      const rec = await window.storage.get(k);
+    for(const rec of await window.atdGetMany(list.keys)){
       if(rec && rec.value){ try{ out.push(JSON.parse(rec.value)); }catch(e){} }
     }
     out.sort((a,b) => a.id - b.id);
@@ -8980,8 +9041,7 @@
   window.atdLoadHealthUsers = async function(){
     const list = await window.storage.list('healthUser:');
     const out = [];
-    for(const k of (list.keys || [])){
-      const rec = await window.storage.get(k);
+    for(const rec of await window.atdGetMany(list.keys || [])){
       if(rec && rec.value){ try{ out.push(JSON.parse(rec.value)); }catch(e){} }
     }
     out.sort((a,b) => a.id - b.id);
@@ -21712,9 +21772,11 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
           throw new Error('This account has been suspended. Contact your Police Chief for access.');
         }
         errorBox.classList.add('hidden');
-        if(window.atdRecordLoginAttempt) await window.atdRecordLoginAttempt('jcf', email, true);
-        if(window.ATDBackend.logSession) await window.ATDBackend.logSession('jcf');
-        if(window.atdLogAudit) await window.atdLogAudit({ portal: 'jcf', actor: user.email, actorRole: user.role, action: 'login.success', details: `${user.name} signed in.`, muniId: branchId });
+        window.atdAfterLogin(
+          () => window.atdRecordLoginAttempt && window.atdRecordLoginAttempt('jcf', email, true),
+          () => window.ATDBackend.logSession && window.ATDBackend.logSession('jcf'),
+          () => window.atdLogAudit && window.atdLogAudit({ portal: 'jcf', actor: user.email, actorRole: user.role, action: 'login.success', details: `${user.name} signed in.`, muniId: branchId })
+        );
         await jcfd_enterShellAsUser(user, branchId);
         return;
       }catch(e){
@@ -21885,9 +21947,11 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     const out = [];
     try{
       const list = await window.storage.list('jcfApplication:', true);
-      for(const key of ((list && list.keys) || [])){
+      const jKeys = (list && list.keys) || [];
+      const jGot = await window.atdGetMany(jKeys, true);
+      for(let i = 0; i < jKeys.length; i++){
+        const key = jKeys[i], r = jGot[i];
         try{
-          const r = await window.storage.get(key, true);
           if(r && r.value){
             const rec = JSON.parse(r.value);
             if(rec.muniId === muniId) out.push({ key, rec });
@@ -21976,9 +22040,11 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     const out = [];
     try{
       const list = await window.storage.list('application:', true);
-      for(const key of ((list && list.keys) || [])){
+      const jKeys = (list && list.keys) || [];
+      const jGot = await window.atdGetMany(jKeys, true);
+      for(let i = 0; i < jKeys.length; i++){
+        const r = jGot[i];
         try{
-          const r = await window.storage.get(key, true);
           if(r && r.value){
             const rec = JSON.parse(r.value);
             if(rec.muniId === muniId) out.push(rec);
@@ -22237,6 +22303,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     const refreshBtn = document.getElementById('jcfd_dashboardRefreshBtn');
     if(refreshBtn){ refreshBtn.disabled = true; refreshBtn.textContent = 'Refreshing…'; }
     grid.innerHTML = '<div class="stat-card"><div class="sc-value">' + window.atdLoadingHtml('', 16) + '</div><div class="sc-label">Loading</div></div>';
+    // Notifications are read at the same time as the applications instead of after them.
+    const jcfdNotifPromise = jcfd_loadNotifications();
     const all = await jcfd_findJurisdictionApplications();
     const visible = jcfd_visibleApplications(all);
 
@@ -22280,7 +22348,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     // "needs attention" red dot -- see jcfd_renderApplications' identical
     // pattern -- reflects notifications current as of this render, not
     // whatever was left over from the last one.
-    await jcfd_loadNotifications();
+    await jcfdNotifPromise;
     const attentionAppNumbers = new Set(
       jcfdNotifPersisted.filter(n => !n.read && n.appNumber).map(n => n.appNumber)
     );
@@ -22335,24 +22403,27 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     // Same SLA policy lookup jcfd_renderSlaBreaches() does, so the dashboard
     // reflects this branch's own configured targets, not the defaults.
     let rules = JCFD_DEFAULT_SLA_RULES;
-    if(window.storage && jcfdCurrentBranch){
-      try{
-        const result = await window.storage.get(`jcfBranch:${jcfdCurrentBranch.id}:settings`, true);
-        if(result && result.value) rules = jcfd_normalizeSlaRules(JSON.parse(result.value));
-      } catch(err){ /* fall back to default */ }
-    }
-    jcfdDashSla = jcfd_computeSlaBreaches(rules, jcfdDashApps);
-
-    // Linked POA applications, only to read each Special Event filing's
-    // event type for the Event Types donut -- a JCF filing's own
-    // eventOverview.eventType is just Private/Public.
     jcfdDashPoaByApp = {};
-    try{
-      const poaApps = await jcfd_findJurisdictionPoaApplications();
-      poaApps.forEach(r => { if(r && r.appNumber) jcfdDashPoaByApp[r.appNumber] = r; });
-    } catch(err){ /* donut falls back to "Not linked" */ }
-
-    try{ await jcfd_loadWatchlist(); } catch(err){ /* insight tile just shows 0 */ }
+    // The SLA settings, the linked POA applications (used only for the Event Types donut) and the
+    // watchlist do not depend on each other, so they load together.
+    await Promise.all([
+      (async () => {
+        if(window.storage && jcfdCurrentBranch){
+          try{
+            const result = await window.storage.get(`jcfBranch:${jcfdCurrentBranch.id}:settings`, true);
+            if(result && result.value) rules = jcfd_normalizeSlaRules(JSON.parse(result.value));
+          } catch(err){ /* fall back to default */ }
+        }
+      })(),
+      (async () => {
+        try{
+          const poaApps = await jcfd_findJurisdictionPoaApplications();
+          poaApps.forEach(r => { if(r && r.appNumber) jcfdDashPoaByApp[r.appNumber] = r; });
+        } catch(err){ /* donut falls back to "Not linked" */ }
+      })(),
+      (async () => { try{ await jcfd_loadWatchlist(); } catch(err){ /* insight tile just shows 0 */ } })()
+    ]);
+    jcfdDashSla = jcfd_computeSlaBreaches(rules, jcfdDashApps);
 
     jcfd_renderDashboardKpis();
     jcfd_renderKeyInsights();
@@ -22652,9 +22723,10 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       const listResult = await window.storage.list(`notification:${agencyId}:`, true);
       const keys = (listResult && listResult.keys) || [];
       const out = [];
-      for(const key of keys){
+      const nGot = await window.atdGetMany(keys, true);
+      for(let i = 0; i < keys.length; i++){
+        const key = keys[i], result = nGot[i];
         try{
-          const result = await window.storage.get(key, true);
           if(result && result.value) out.push({ key, rec: JSON.parse(result.value) });
         } catch(err){ /* skip unreadable record */ }
       }
@@ -26309,7 +26381,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
           if(saved[role]) Object.assign(jcfdRolePermissions[role], saved[role]);
         });
       } else {
-        await window.storage.set(`jcfBranch:${jcfdCurrentBranch.id}:rolePermissions`, JSON.stringify(jcfdRolePermissions), true);
+        // First visit only; the defaults are already in memory, so the login does not wait for this write.
+        Promise.resolve(window.storage.set(`jcfBranch:${jcfdCurrentBranch.id}:rolePermissions`, JSON.stringify(jcfdRolePermissions), true)).catch(function(){});
       }
     } catch(e){ /* keep defaults */ }
   }
@@ -27778,9 +27851,11 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     if(!window.storage) return;
     try{
       const list = await window.storage.list('jcfWatchlist:', true);
-      for(const key of ((list && list.keys) || [])){
+      const jKeys = (list && list.keys) || [];
+      const jGot = await window.atdGetMany(jKeys, true);
+      for(let i = 0; i < jKeys.length; i++){
+        const key = jKeys[i], r = jGot[i];
         try{
-          const r = await window.storage.get(key, true);
           if(r && r.value){
             const w = JSON.parse(r.value);
             w._storageKey = key; w._fromStorage = true;
@@ -29254,9 +29329,11 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
           throw new Error('This account has been suspended. Contact your Assistant Commissioner for access.');
         }
         errorBox.classList.add('hidden');
-        if(window.atdRecordLoginAttempt) await window.atdRecordLoginAttempt('jfb', email, true);
-        if(window.ATDBackend.logSession) await window.ATDBackend.logSession('jfb');
-        if(window.atdLogAudit) await window.atdLogAudit({ portal: 'jfb', actor: user.email, actorRole: user.role, action: 'login.success', details: `${user.name} signed in.`, muniId: branchId });
+        window.atdAfterLogin(
+          () => window.atdRecordLoginAttempt && window.atdRecordLoginAttempt('jfb', email, true),
+          () => window.ATDBackend.logSession && window.ATDBackend.logSession('jfb'),
+          () => window.atdLogAudit && window.atdLogAudit({ portal: 'jfb', actor: user.email, actorRole: user.role, action: 'login.success', details: `${user.name} signed in.`, muniId: branchId })
+        );
         await jfbd_enterShellAsUser(user, branchId);
         return;
       }catch(e){
@@ -29428,9 +29505,11 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     const out = [];
     try{
       const list = await window.storage.list('jfbApplication:', true);
-      for(const key of ((list && list.keys) || [])){
+      const jKeys = (list && list.keys) || [];
+      const jGot = await window.atdGetMany(jKeys, true);
+      for(let i = 0; i < jKeys.length; i++){
+        const key = jKeys[i], r = jGot[i];
         try{
-          const r = await window.storage.get(key, true);
           if(r && r.value){
             const rec = JSON.parse(r.value);
             // String(...) coercion — see jfbd_jurisdictionMuniId(); a
@@ -29475,9 +29554,11 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     const out = [];
     try{
       const list = await window.storage.list('application:', true);
-      for(const key of ((list && list.keys) || [])){
+      const jKeys = (list && list.keys) || [];
+      const jGot = await window.atdGetMany(jKeys, true);
+      for(let i = 0; i < jKeys.length; i++){
+        const key = jKeys[i], r = jGot[i];
         try{
-          const r = await window.storage.get(key, true);
           if(r && r.value){
             const rec = JSON.parse(r.value);
             // String(...) coercion — see jfbd_jurisdictionMuniId().
@@ -29833,9 +29914,10 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       const listResult = await window.storage.list(`notification:${agencyId}:`, true);
       const keys = (listResult && listResult.keys) || [];
       const out = [];
-      for(const key of keys){
+      const nGot = await window.atdGetMany(keys, true);
+      for(let i = 0; i < keys.length; i++){
+        const key = keys[i], result = nGot[i];
         try{
-          const result = await window.storage.get(key, true);
           if(result && result.value) out.push({ key, rec: JSON.parse(result.value) });
         } catch(err){ /* skip unreadable record */ }
       }
@@ -31824,7 +31906,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
           if(saved[role]) Object.assign(jfbdRolePermissions[role], saved[role]);
         });
       } else {
-        await window.storage.set(`jfbBranch:${jfbdCurrentBranch.id}:rolePermissions`, JSON.stringify(jfbdRolePermissions), true);
+        // First visit only; the defaults are already in memory, so the login does not wait for this write.
+        Promise.resolve(window.storage.set(`jfbBranch:${jfbdCurrentBranch.id}:rolePermissions`, JSON.stringify(jfbdRolePermissions), true)).catch(function(){});
       }
     } catch(e){ /* keep defaults */ }
   }
@@ -32856,9 +32939,11 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     if(!window.storage) return;
     try{
       const list = await window.storage.list('jfbWatchlist:', true);
-      for(const key of ((list && list.keys) || [])){
+      const jKeys = (list && list.keys) || [];
+      const jGot = await window.atdGetMany(jKeys, true);
+      for(let i = 0; i < jKeys.length; i++){
+        const key = jKeys[i], r = jGot[i];
         try{
-          const r = await window.storage.get(key, true);
           if(r && r.value){
             const w = JSON.parse(r.value);
             w._storageKey = key; w._fromStorage = true;
@@ -42629,9 +42714,11 @@ async function muni_attemptLogin(){
         throw new Error('This account has been suspended. Contact your CEO for access.');
       }
       errorBox.classList.add('hidden');
-      await window.atdRecordLoginAttempt('muni', email, true);
-      if(window.ATDBackend.logSession) await window.ATDBackend.logSession('muni');
-      await window.atdLogAudit({ portal: 'muni', actor: user.email, actorRole: user.role, action: 'login.success', details: `${user.name} signed in.`, muniId: user.muniId });
+      window.atdAfterLogin(
+        () => window.atdRecordLoginAttempt('muni', email, true),
+        () => window.ATDBackend.logSession && window.ATDBackend.logSession('muni'),
+        () => window.atdLogAudit({ portal: 'muni', actor: user.email, actorRole: user.role, action: 'login.success', details: `${user.name} signed in.`, muniId: user.muniId })
+      );
       muni_enterShellAsUser(user);
       return;
     }catch(e){
@@ -52959,7 +53046,7 @@ async function muni_fetchHealthData(){
   const readAll = async (prefix, into, idKey, opts) => {
     const list = await window.storage.list(prefix, true);
     const keys = (list && list.keys) || [];
-    const got = await window.atdMapLimit(keys, 8, async key => { const r = await window.storage.get(key, true, opts); return r && r.value ? JSON.parse(r.value) : null; });
+    const got = await window.atdMapLimit(keys, 16, async key => { const r = await window.storage.get(key, true, opts); return r && r.value ? JSON.parse(r.value) : null; });
     got.forEach(x => { if(x && x[idKey]) into[x[idKey]] = x; });
   };
   try{ await readAll('healthInspection:', insp, 'appNumber', { noFiles: true }); }catch(e){ ok = false; }
@@ -53046,7 +53133,7 @@ async function loadSubmittedApplications(silent, btnId){
     const listResult = await window.storage.list('application:', true);
     const keys = (listResult && listResult.keys) || [];
     // Several records at once instead of one after another: the wait is network round trips.
-    const got = await window.atdMapLimit(keys, 8, async key => {
+    const got = await window.atdMapLimit(keys, 16, async key => {
       const result = await window.storage.get(key, true);
       return result && result.value ? { key, rec: JSON.parse(result.value) } : null;
     });
@@ -53209,9 +53296,10 @@ async function fetchPersistedNotifications(muniId){
     const listResult = await window.storage.list(`notification:${muniId}:`, true);
     const keys = (listResult && listResult.keys) || [];
     const out = [];
-    for(const key of keys){
+    const nGot = await window.atdGetMany(keys, true);
+    for(let i = 0; i < keys.length; i++){
+      const key = keys[i], result = nGot[i];
       try{
-        const result = await window.storage.get(key, true);
         if(result && result.value) out.push({ key, rec: JSON.parse(result.value) });
       } catch(err){ /* skip unreadable record */ }
     }
@@ -53643,9 +53731,10 @@ async function admin_loadApplications(){
       const listResult = await window.storage.list('application:');
       const keys = (listResult && listResult.keys) || [];
       entries = [];
-      for(const key of keys){
+      const aGot = await window.atdGetMany(keys);
+      for(let i = 0; i < keys.length; i++){
+        const key = keys[i], result = aGot[i];
         try{
-          const result = await window.storage.get(key);
           if(result && result.value) entries.push({ key, rec: JSON.parse(result.value) });
         }catch(e){ /* skip unreadable record */ }
       }
@@ -64672,9 +64761,11 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
           if(!user) throw new Error('Signed in and correctly provisioned, but no matching staff record was found for this department.');
           if(user.status !== 'Active') throw new Error('This account has been suspended. Contact the Medical Officer of Health for access.');
           errorBox.classList.add('hidden');
-          if(window.atdRecordLoginAttempt) await window.atdRecordLoginAttempt('hlth', email, true);
-          if(window.ATDBackend.logSession) await window.ATDBackend.logSession('hlth');
-          if(window.atdLogAudit) await window.atdLogAudit({ portal: 'hlth', actor: user.email, actorRole: user.role, action: 'login.success', details: `${user.name} signed in.`, muniId: jurisdictionMuniIdFor(branchId) });
+          window.atdAfterLogin(
+            () => window.atdRecordLoginAttempt && window.atdRecordLoginAttempt('hlth', email, true),
+            () => window.ATDBackend.logSession && window.ATDBackend.logSession('hlth'),
+            () => window.atdLogAudit && window.atdLogAudit({ portal: 'hlth', actor: user.email, actorRole: user.role, action: 'login.success', details: `${user.name} signed in.`, muniId: jurisdictionMuniIdFor(branchId) })
+          );
           await enterShellAsUser(user, branchId);
           return;
         }catch(e){
@@ -64784,13 +64875,16 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
 
   async function loadNotifications(){
     if(!hlthCurrentUser || !hlthCurrentBranch){ hlthNotifs = []; renderNotifBell(); return; }
-    if(hlthLoadedOnce) await loadFees();
+    if(hlthLoadedOnce && Date.now() - hlthFeesLoadedAt > 5000) await loadFees();
     const out = [];
     try{
       const list = await window.storage.list(`notification:${hlthCurrentBranch.id}:`, true);
-      for(const key of ((list && list.keys) || [])){
+      const hKeys = (list && list.keys) || [];
+      const hGot = await window.atdGetMany(hKeys, true);
+      for(let hi = 0; hi < hKeys.length; hi++){
+        const key = hKeys[hi];
         try{
-          const r = await window.storage.get(key, true); if(!r || !r.value) continue;
+          const r = hGot[hi]; if(!r || !r.value) continue;
           const rec = JSON.parse(r.value);
           if(rec.targetPermission && !can(rec.targetPermission)) continue;
           if(rec.targetEmail && rec.targetEmail !== myEmail()) continue;
@@ -65116,28 +65210,29 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const muniId = jurisdictionMuniId();
     const out = [];
     let inspListPre = null;
+    const insp = {};
     try{
       const [list, ilist] = await Promise.all([window.storage.list('application:', true), window.storage.list('healthInspection:', true)]);
       inspListPre = ilist;
-      const got = await window.atdMapLimit((list && list.keys) || [], 8, async key => {
-        const r = await window.storage.get(key, true);
-        if(!r || !r.value) return null;
-        const rec = JSON.parse(r.value);
-        if(muniId == null || String(rec.muniId) !== String(muniId)) return null;
-        if(!isHealthRequired(rec)) return null;
-        return summarize(rec);   // the referral rules (payment) are applied below, once inspections are loaded
-      });
+      // Applications and inspection records are read at the same time (up to 16 requests in flight).
+      const [got, igot] = await Promise.all([
+        window.atdMapLimit((list && list.keys) || [], 16, async key => {
+          // The Health lists never show an uploaded file, so skip downloading them (noFiles).
+          const r = await window.storage.get(key, true, { noFiles: true });
+          if(!r || !r.value) return null;
+          const rec = JSON.parse(r.value);
+          if(muniId == null || String(rec.muniId) !== String(muniId)) return null;
+          if(!isHealthRequired(rec)) return null;
+          return summarize(rec);   // the referral rules (payment) are applied below, once inspections are loaded
+        }),
+        window.atdMapLimit((ilist && ilist.keys) || [], 16, async key => {
+          const r = await window.storage.get(key, true);
+          return r && r.value ? JSON.parse(r.value) : null;
+        })
+      ]);
       got.forEach(x => { if(x) out.push(x); });
+      igot.forEach(rec => { if(rec && rec.appNumber) insp[rec.appNumber] = rec; });
     }catch(e){ toast('Could not load applications right now.'); }
-    const insp = {};
-    try{
-      const list = inspListPre || await window.storage.list('healthInspection:', true);
-      const got = await window.atdMapLimit((list && list.keys) || [], 8, async key => {
-        const r = await window.storage.get(key, true);
-        return r && r.value ? JSON.parse(r.value) : null;
-      });
-      got.forEach(rec => { if(rec && rec.appNumber) insp[rec.appNumber] = rec; });
-    }catch(e){}
     // Rules of referral: an application reaches the Health Department only once the Municipal Corporation has
     // verified its municipal fee payment. One that is already assigned or inspected stays, so work in progress
     // is never lost if a payment verification is later undone; it is marked instead.
@@ -65149,10 +65244,8 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     });
     referred.sort((a,b) => String(b.appNumber).localeCompare(String(a.appNumber), undefined, { numeric: true }));
     hlthApps = referred; hlthInspections = insp;
-    await loadFees();
-    await loadPerms(); applyNavPerms();
-    await loadSettings();
-    await loadWatch();
+    await Promise.all([loadFees(), loadPerms(), loadSettings(), loadWatch()]);
+    applyNavPerms();
     hlthLoadedOnce = true;
     updateNavCounts();
     if(!mineOnly()) await syncMonitoring();
@@ -66184,13 +66277,16 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
   // =====================================================================
   let hlthFees = {}, hlthClaims = {};
   const money = n => 'J$' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  let hlthFeesLoadedAt = 0;
   async function loadFees(){
     const out = {};
     try{
       const list = await window.storage.list('healthMonitorFee:', true);
-      for(const key of ((list && list.keys) || [])){
+      const fKeys = (list && list.keys) || [];
+      const fGot = await window.atdGetMany(fKeys, true);
+      for(let fi = 0; fi < fKeys.length; fi++){
         try{
-          const r = await window.storage.get(key, true); if(!r || !r.value) continue;
+          const r = fGot[fi]; if(!r || !r.value) continue;
           const f = JSON.parse(r.value);
           if(f && f.appNumber && (!hlthCurrentBranch || String(f.healthAgencyId) === String(hlthCurrentBranch.id))) out[f.appNumber] = f;
         }catch(e){}
@@ -66200,11 +66296,14 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     const claims = {};
     try{
       const cl = await window.storage.list('healthMonitorFeePayment:', true);
-      for(const key of ((cl && cl.keys) || [])){
-        try{ const r = await window.storage.get(key, true); if(!r || !r.value) continue; const c = JSON.parse(r.value); if(c && c.appNumber) claims[c.appNumber] = c; }catch(e){}
+      const cKeys = (cl && cl.keys) || [];
+      const cGot = await window.atdGetMany(cKeys, true);
+      for(let ci = 0; ci < cKeys.length; ci++){
+        try{ const r = cGot[ci]; if(!r || !r.value) continue; const c = JSON.parse(r.value); if(c && c.appNumber) claims[c.appNumber] = c; }catch(e){}
       }
     }catch(e){}
     hlthClaims = claims;
+    hlthFeesLoadedAt = Date.now();
   }
   const feeOf = a => hlthFees[a.appNumber] || null;
   // The applicant's own report that they paid (healthMonitorFeePayment:<app>). It counts only while it is newer than
@@ -66409,8 +66508,10 @@ window.jfbUpdateWordCount = jfbUpdateWordCount;
     if(!hlthCurrentBranch) return;
     try{
       const list = await window.storage.list(`healthWatchlist:${hlthCurrentBranch.id}:`, true);
-      for(const key of ((list && list.keys) || [])){
-        try{ const r = await window.storage.get(key, true); if(r && r.value){ const w = JSON.parse(r.value); if(w && w.trn) hlthWatch.push(w); } }catch(e){}
+      const wKeys = (list && list.keys) || [];
+      const wGot = await window.atdGetMany(wKeys, true);
+      for(let wi = 0; wi < wKeys.length; wi++){
+        try{ const r = wGot[wi]; if(r && r.value){ const w = JSON.parse(r.value); if(w && w.trn) hlthWatch.push(w); } }catch(e){}
       }
     }catch(e){}
     hlthWatch.sort((x, y) => String(y.flaggedDate || '').localeCompare(String(x.flaggedDate || '')));
